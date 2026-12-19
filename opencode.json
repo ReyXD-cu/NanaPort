@@ -1,0 +1,16 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "instructions": [
+    "AGENTS.md",
+    "~/.config/opencode/skills/cpp-coding-standards/SKILL.md",
+    "~/.config/opencode/skills/cpp-testing/SKILL.md",
+    "~/.config/opencode/skills/python-patterns/SKILL.md",
+    "~/.config/opencode/skills/leanrea/SKILL.md",
+    "~/.config/opencode/skills/i18n-sync/SKILL.md",
+    "~/.config/opencode/skills/architecture-decision-records/SKILL.md",
+    "~/.config/opencode/skills/change-impact/SKILL.md",
+    "~/.config/opencode/skills/conventional-commit-review/SKILL.md",
+    "~/.config/opencode/skills/safety-guard/SKILL.md",
+    "~/.config/opencode/skills/documentation-lookup/SKILL.md"
+  ]
+}

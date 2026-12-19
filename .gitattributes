@@ -1,0 +1,27 @@
+# Normalizacion de texto: UTF-8 sin BOM y LF por defecto.
+* text=auto eol=lf
+
+# Scripts de Windows: CRLF para compatibilidad con cmd/PowerShell.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.vcxproj text eol=crlf
+*.sln text eol=crlf
+
+# Binarios (sin conversion de finales de linea).
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary
+*.spv binary
+*.iso binary
+*.bin binary
+*.elf binary
+*.ps2 binary
+*.pss binary
+*.rws binary

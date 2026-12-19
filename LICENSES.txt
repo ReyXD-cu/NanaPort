@@ -1,0 +1,66 @@
+# Third-Party Licenses
+
+This file lists the licenses of third-party components referenced by or used in NanaPort.
+NanaPort is a personal, non-distributed project. The original game assets
+(Nana, SLPM-65914) are copyright Konami Digital Entertainment / KCEJ and are
+NOT included in this repository or any build artifacts distributed here.
+
+## Dependencies
+
+### PS2Recomp
+- Repository: https://github.com/ran-j/PS2Recomp
+- License: GPL-3.0
+- Usage: Static recompilation of PS2 Emotion Engine code (dev-time tool)
+  and runtime (compiled into port or used as separate binary).
+- Note: Because the recompiled runtime may be linked with this project's code,
+  any distribution of combined binaries must comply with GPL-3.0.
+
+### ps2kit
+- Repository: https://github.com/vs-sr-dev/ps2kit
+- License: MIT (Copyright (c) 2026 Samuele Voltan)
+- Usage: Software rasteriser GS / utilities (optional, evaluation)
+
+### PS2-NANA-decomp
+- Repository: https://github.com/sayoridev/PS2-NANA-decomp
+- License: MIT (Copyright (c) 2026 sayoridev and contributors)
+- Usage: Reference documentation for MWo3 overlay format, CodeWarrior ABI,
+  and independently reconstructed source code.
+- Note: The upstream MIT license applies only to the independently
+  reconstructed source code and original documentation; it grants no rights
+  over the game "Nana", its binary data, or assets. No game assets are
+  included in this repository.
+
+### ghidra-emotionengine-reloaded
+- Repository: https://github.com/chaoticgd/ghidra-emotionengine-reloaded
+- License: Apache-2.0 (see upstream)
+- Usage: Ghidra extension for R5900 / VU0 analysis (dev-time tool)
+
+### miniaudio
+- Repository: https://github.com/mackron/miniaudio
+- License: MIT / Public Domain (dual)
+- Usage: Cross-platform audio output (WASAPI backend on Windows)
+
+### Dear ImGui
+- Repository: https://github.com/ocornut/imgui
+- License: MIT
+- Usage: Debug UI overlay
+
+### Vulkan SDK / Vulkan-Headers
+- License: Apache-2.0 / MIT (Khronos)
+- Usage: Graphics API (runtime)
+
+### Noto Sans JP (font)
+- License: SIL Open Font License 1.1
+- Usage: Spanish + kana text rendering (downloaded separately, not in repo)
+
+### nlohmann/json
+- License: MIT
+- Usage: Config / save data serialization
+
+### fmt
+- License: MIT
+- Usage: Logging
+
+### FFmpeg (optional, dynamic load)
+- License: LGPL-2.1+ (or GPL if built with GPL flags)
+- Usage: Optional PSS/MPEG-2 video decoding via dynamic loading (ADR-007)

@@ -1,0 +1,21 @@
+NanaPort
+Copyright (c) 2026 NanaPort Contributors
+
+This project is a personal, non-commercial preservation effort to create a
+native PC port of the PS2 game "Nana" (SLPM-65914, Konami, 2005) with a
+neutral Spanish translation.
+
+Original game "Nana" (ナナ), its code, graphics, audio, text and related assets
+are copyright Konami Digital Entertainment Co., Ltd. (formerly Konami Computer
+Entertainment Japan / KCEJ) and their respective rights holders.
+This project does NOT distribute the game ISO, BIOS, or any extracted game
+assets. Users must supply their own legally acquired copy of the game.
+
+Third-party components are used under their respective licenses.
+See LICENSES.txt for details.
+
+Original code in this repository is provided under the MIT License (see LICENSE),
+except where third-party GPL-3.0 components (PS2Recomp runtime) are linked or
+combined, in which case GPL-3.0 terms apply to the combined work.
+
+This project is not affiliated with, endorsed by, or sponsored by Konami.

@@ -1,0 +1,180 @@
+# =============================================================================
+# NanaPort - .gitignore
+# =============================================================================
+# ESTRICTO: nunca versionar la ISO, BIOS, assets del juego ni ejecutables
+# originales. El repositorio contiene SOLO codigo propio, herramientas,
+# documentacion y configuracion. Los datos del juego se cargan en runtime
+# desde la copia local de la ISO del usuario.
+# =============================================================================
+
+# --- Juego original / assets (NUNCA commitear) ---
+*.iso
+*.ISO
+*.bin
+*.BIN
+*.elf
+*.ELF
+*.ps2
+*.PS2
+*.psu
+*.PSU
+*.mcr
+*.MCR
+*.rom
+*.ROM
+*.bios
+*.BIOS
+*.mec
+*.MEC
+*.nkp
+*.NKP
+*.cg
+*.CG
+*.nkf
+*.NKF
+*.nkt
+*.NKT
+*.mwo3
+*.MWO3
+*.rws
+*.RWS
+*.pss
+*.PSS
+*.adx
+*.ADX
+*.m2v
+*.M2V
+*.mpg
+*.MPG
+*.mpeg
+*.MPEG
+*.sfd
+*.SFD
+*.pcm
+*.PCM
+*.spu
+*.SPU
+*.spk
+*.SPK
+*.tim
+*.TIM
+*.tm2
+*.TM2
+*.tim2
+*.TIM2
+*.irx
+*.IRX
+*.ovl
+*.OVL
+SLPM_*
+SLES_*
+
+# --- Directorios de extraccion / trabajo local ---
+extracted/
+extract/
+nana_extracted/
+work/
+saves/
+*.extracted/
+
+# --- Fuentes y shaders (se descargan/compilan; los originales no se versionan) ---
+/assets/fonts/*.ttf
+/assets/fonts/*.otf
+/assets/fonts/*.ttc
+/assets/fonts/*.woff
+/assets/fonts/*.woff2
+/assets/shaders/*.spv
+
+# --- Artefactos de build ---
+/build/*
+!/build/README.md
+out/
+bin/
+obj/
+*.o
+*.obj
+*.exe
+*.dll
+*.lib
+*.exp
+*.pdb
+*.ilk
+*.aps
+*.res
+*.tlog
+*.lastbuildstate
+*.log
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CTestTestfile.cmake
+*.vcxproj*
+*.sln
+*.suo
+*.user
+*.opensdf
+*.sdf
+*.ipch
+.vs/
+*.opendb
+*.VC.db
+
+# --- Dependencias y submodulos (se clonan via git submodule) ---
+# Los directorios de cada submodulo se registran como gitlinks (no ignorar la raiz).
+/third_party/*/build/
+/third_party/*/out/
+/third_party/*/.vs/
+/third_party/*/CMakeFiles/
+
+# --- Python / herramientas ---
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.coverage
+coverage/
+htmlcov/
+.tox/
+.venv/
+venv/
+env/
+*.egg-info/
+dist/
+pip-wheel-metadata/
+
+# --- IDE / editores ---
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+*.bak
+*.tmp
+*.temp
+
+# --- Logs y temporales ---
+logs/
+*.trace
+*.dmp
+*.crash
+temp/
+tmp/
+
+# --- Workspace de traduccion (solo se versionan README, glosario y TM) ---
+/translation/workspace/*
+!/translation/workspace/README.md
+!/translation/workspace/glossary.yml
+!/translation/workspace/tm.json
+
+# --- Documentacion generada ---
+docs/generated/
+*.generated.md
+
+# --- OS / sistema ---
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+System Volume Information/

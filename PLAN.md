@@ -1,0 +1,693 @@
+# Plan de Port Nativo de Nana (PS2) a PC con Traducción al Español
+
+**Juego:** Nana (ナナ)  
+**Serial:** SLPM-65914 (Japón, Konami, 2005)  
+**ISO verificada:** SHA-256 `4491920966F6CC5412AB5E58D01E4BA7EABB1FC4E677C7D58254D3FAE8120419`  
+**Plataforma objetivo inicial:** Windows x64  
+**Variante de español:** Neutro (España + Latinoamérica)  
+**Voces:** Japonés original (sin redoblar)
+
+---
+
+## Resumen de la Estrategia
+
+Este proyecto sigue un enfoque **híbrido y por hitos**:
+
+1. **Recompilación estática** (PS2Recomp) para avanzar rápido en código ejecutable.
+2. **Decompilación selectiva** (REA + Ghidra + Rizin) para entender y reemplazar subsistemas críticos.
+3. **Runtime nativo** en C++20 que sustituye el hardware de PS2 (GS, VU, IOP, SPU2, CDVD, PAD, Memory Card).
+4. **Extracción y traducción de textos** en paralelo, reutilizable tanto en el port como en un parche para ISO.
+4. **Vertical slice** como primer objetivo de aceptación: menú + una escena jugable en español.
+5. **Juego completo** tras validar la arquitectura.
+
+El proyecto **no distribuye** ISO, BIOS, recursos extraídos ni ejecutables originales. El usuario final aporta su propia copia legal de `Nana.iso`.
+
+---
+
+## FASE 0 — Preparación del Entorno y Preservación
+
+### 0.1 Principios de trabajo
+- La ISO original (`Nana.iso`) **nunca se modifica ni se sube al repositorio**.
+- Todo trabajo de extracción se hace en directorios locales excluidos por `.gitignore`.
+- El repositorio contiene **solo código reconstruido, herramientas, documentación y metadatos**.
+- Licencias a respetar:
+  - Código reconstruido: MIT (propio).
+  - PS2Recomp: GPL-3.0 → si se distribuyera, el port completo sería GPL-3.0; al ser **proyecto personal y no distribuido** (ADR-011) no se requiere aislamiento DLL, se conservan avisos por higiene.
+  - REA, Ghidra, Rizin: sus respectivas licencias (MIT/Apache/BSD/GPL).
+  - Assets del juego: copyright Konami/KCEJ; **no se incluyen**.
+
+### 0.2 Estructura del repositorio sugerida
+```
+nana-pc/
+├── .github/                    # CI, issues, PR templates
+├── docs/                       # Documentación técnica, decisiones (ADR)
+├── tools/                      # Scripts Python, utilidades de extracción
+├── src/                        # Runtime nativo (C++20)
+│   ├── common/                 # Tipos, macros, shims Sony/Konami
+│   ├── ee/                     # CPU Emotion Engine, syscalls, memoria
+│   ├── iop/                    # IOP, IRX, RPC, SIF
+│   ├── gs/                     # GS + backend Vulkan
+│   ├── vu/                     # VU0/VU1 microcode, VIF
+│   ├── audio/                  # SPU2, RWA driver, ADPCM
+│   ├── video/                  # IPU, PSS/MPEG-2, subtítulos
+│   ├── input/                  # PAD, DualShock 2, mapeo teclado/mando
+│   ├── storage/                # Memory Card, guardado nativo
+│   ├── disc/                   # ISO 9660, NKP, overlays MWo3
+│   ├── ui/                     # Ventana, swapchain, Dear ImGui (debug)
+│   └── main.cpp                # Entry point, bucle principal
+├── decomp/                     # Código decompilado (referencia, no compilado directo)
+│   ├── elf/                    # Funciones reconstruidas del ELF principal
+│   └── overlays/               # Overlays MWo3
+├── translation/                # Pipeline de traducción
+│   ├── extract/                # Extracción de scripts .cg, NKF, NKT
+│   ├── workspace/              # Archivos editables (UTF-8, JSON/PO)
+│   ├── insert/                 # Reinserción y verificación
+│   └── fonts/                  # Fuente TTF/OTF con glifos latinos + kana
+├── assets/                     # Solo placeholders y shaders; assets reales en runtime
+├── build/                      # CMake, toolchains, presets
+├── tests/                      # Unit tests, difftests, regression
+├── third_party/                # Submódulos: PS2Recomp, ps2kit, etc.
+├── CMakeLists.txt
+├── LICENSE                     # MIT (código propio) + NOTICE terceros
+├── README.md
+└── .gitignore                  # Excluye *.iso, *.elf, bios/, extracted/, *.rom, build/
+```
+
+### 0.3 Herramientas a instalar
+
+#### En Windows (host principal)
+| Herramienta | Versión mínima | Instalación | Uso | Estado 2026-12-19 |
+|---|---|---|---|---|
+| Git | 2.40+ | winget / installer | Control de versiones | ✅ Instalado |
+| CMake | 3.25+ | winget / installer | Build system | ✅ 4.1.1-msvc1 (incluido en VS 2026) |
+| Ninja | 1.11+ | winget / choco | Generador rápido | ✅ 1.12.1 (incluido en VS 2026) |
+| Visual Studio 2022 / Build Tools | 17.8+ (MSVC 19.38+) | VS Installer | Compilador C++20 | ✅ VS Professional 2026 18.2 (MSVC 19.50.35723 x64) |
+| Windows SDK | 10.0.22621+ | VS Installer | Headers/librerías sistema | ✅ 10.0.26100.0 |
+| Vulkan SDK | 1.3.275+ | LunarG installer | Gráficos | ⚠️ Runtime 1.4.321 presente; faltan headers/libs del SDK |
+| Python | 3.11+ | winget / python.org | Herramientas, extracción | ⏳ Pendiente |
+| 7-Zip | 23+ | winget / 7-zip.org | Listar/extraer ISO | ⏳ Pendiente |
+| Play! (emulador) | 0.77+ / latest CI | GitHub Actions artifacts | Referencia dinámica sin BIOS | ⏳ Pendiente |
+| (Opcional) PCSX2 | 2.0+ | pcsx2.net | Solo si se necesita su depurador | — |
+| (Opcional) VS Code / CLion | — | — | IDE | — |
+
+> **Nota:** el compilador (MSVC 19.50), CMake y Ninja se invocan desde el entorno de
+> Visual Studio (`vcvars64.bat`) o mediante el generador Visual Studio de CMake; no
+> están en el `PATH` global. Añadir su ruta o usar `cmd /c "...vcvars64.bat && ..."`.
+> VS 2026 18.x es posterior y compatible con el mínimo requerido VS 2022 17.8+.
+
+#### En WSL2 (Ubuntu 24.04+) — Análisis estático
+> **Estado 2026-12-19:** WSL2 está habilitado con la distro `docker-desktop`; falta instalar
+> una distro Ubuntu para las herramientas de análisis. Hasta entonces, Ghidra/Java y los
+> scripts Python pueden ejecutarse en Windows.
+
+| Herramienta | Instalación | Uso |
+|---|---|---|
+| Node.js | 22.x LTS (via nvm o apt) | REA CLI |
+| npm | incluido | REA |
+| REA | `npx rea-agents@latest setup` | Interfaz agente–herramientas |
+| Ghidra | 12.1+ (via SDKMAN o descarga) | Decompilación interactiva |
+| Emotion Engine Reloaded | Build Gradle + copiar a `Ghidra/Extensions` | Soporte R5900/VU0 en Ghidra |
+| Rizin + rz-ghidra | `cargo install rizin` o repo de distro | Análisis automatizado, scripts |
+| openjdk | 21 (para Ghidra/Gradle) | Runtime Java |
+| Python 3.12+ | apt | Scripts de análisis |
+| capstone, lief, pyelftools | pipx / venv | ELF/desensamblado |
+| (Opcional) PCSX2 | flatpak / AppImage | Depurador dinámico en Linux |
+
+> **Nota:** REA en Windows usa el proveedor experimental de Ghidra (solo lectura) o WSL2. La configuración recomendada es ejecutar REA, Ghidra y Rizin **dentro de WSL2** con rutas Linux, y montar la carpeta del proyecto en `/mnt/c/Work/Nana-port`.
+
+### 0.4 Configuración inicial de REA
+```bash
+# En WSL2, desde un directorio de confianza fuera del proyecto
+npx rea-agents@latest setup
+# Seleccionar agente (Claude Code, Cursor, etc.)
+# Aprobar instalación de Hopper (opcional) o confirmar Ghidra
+# Reiniciar el agente
+# Verificar:
+npx rea-agents@latest doctor --provider ghidra
+```
+
+### 0.5 Verificación de la ISO
+```bash
+# En Windows (PowerShell)
+Get-FileHash -Algorithm SHA256 Nana.iso
+# Debe coincidir: 4491920966F6CC5412AB5E58D01E4BA7EABB1FC4E677C7D58254D3FAE8120419
+```
+
+### 0.6 Clonado de referencias
+```bash
+# Submódulos en third_party/
+git submodule add https://github.com/ran-j/PS2Recomp.git third_party/PS2Recomp
+git submodule add https://github.com/vs-sr-dev/ps2kit.git third_party/ps2kit
+git submodule add https://github.com/sayoridev/PS2-NANA-decomp.git third_party/PS2-NANA-decomp
+git submodule add https://github.com/chaoticgd/ghidra-emotionengine-reloaded.git third_party/ghidra-emotionengine-reloaded
+```
+
+---
+
+## FASE 1 — Reconocimiento del Juego y Extracción de Textos
+
+### 1.1 Exploración de la ISO (solo lectura)
+```bash
+# Montaje read-only (Linux/WSL2)
+sudo apt install fuseiso
+mkdir -p /mnt/nana_iso
+fuseiso /mnt/c/Work/Nana-port/Nana.iso /mnt/nana_iso
+
+# Listado
+7z l /mnt/c/Work/Nana-port/Nana.iso
+# o desde WSL2
+ls -la /mnt/nana_iso/
+```
+
+**Estructura conocida (confirmada):**
+```
+SYSTEM.CNF              → BOOT2 = cdrom0:\SLPM_659.14;1
+SLPM_659.14             → ELF principal (4.8 MB)
+OVL/                    → Overlays MWo3 (*.BIN)
+*.NKP                   → Paquetes Konami (assets, scripts, audio)
+RWA/OPMV.PSS            → Video opening
+RWAV/V###.RWS           → Voces (ADPCM 16-byte frames)
+RWAB/BGM_###.RWS        → Música
+```
+
+### 1.2 Extracción selectiva para análisis
+```bash
+# Solo lo necesario para Fase 1–2 (fuera del repo)
+mkdir -p ~/work/nana_extracted
+cd ~/work/nana_extracted
+7z e /mnt/c/Work/Nana-port/Nana.iso \
+  SYSTEM.CNF \
+  SLPM_659.14 \
+  OVL/SHOP2R.BIN \
+  OVL/JOBFND2R.BIN \
+  -o.
+# NKP de muestra (story/allsc, interior, shiftbg)
+7z e /mnt/c/Work/Nana-port/Nana.iso EPI_TXT.NKP INTERIOR.NKP SHIFTBG.NKP -o.
+```
+
+### 1.3 Análisis del ELF principal
+```bash
+# En WSL2
+file SLPM_659.14
+readelf -h SLPM_659.14
+readelf -S SLPM_659.14
+readelf -l SLPM_659.14
+readelf -p .comment SLPM_659.14   # Compiler: MW MIPS C Compiler 2.4.1.01
+readelf -x .reginfo SLPM_659.14   # $gp = 0x005AB270
+rizin -q -c 'aaa; aflc' SLPM_659.14   # ~2348 funciones (estimado)
+rizin -q -c 'aaa; afl' SLPM_659.14 > functions_rizin.txt
+strings -n 6 SLPM_659.14 | grep -iE '\.(nkp|nkt|nkf|rws|pss|irx|bin|cnf)' | sort -u
+```
+
+**Resultados esperados (ya documentados en PS2-NANA-decomp):**
+- Entry point: `0x00100008`
+- $gp: `0x005AB270`
+- Sección PROGBITS única fusionada en `0x00100000`
+- BSS hasta ~`0x005A3680` (~6 MB)
+- 8 segmentos LOAD en `0x00B7F800` → overlays MWo3
+- Símbolos: efectivamente stripped (`.symtab` vacía)
+
+### 1.4 Análisis de overlays MWo3
+```bash
+# Formato documentado en PS2-NANA-decomp/docs/overlay-format.md
+python3 tools/parse_mwo3.py OVL/*.BIN --info
+# Identificar: header, load address (0x00B7F800), secciones, relocations
+```
+
+### 1.5 Identificación y extracción de textos
+
+#### 1.5.1 Scripts narrativos (`.cg` en NKP)
+```bash
+# Según ResHax: allsc.nkp → unpack → evt_***.nkp → archivos .cg (Shift-JIS)
+python3 tools/parse_nkp.py SLPM_659.14 0x39B380 --elf --max 20   # story/allsc FAT embebida
+# O desde NKP extraído:
+python3 tools/parse_nkp.py ALLSC.NKP 0 --extract ~/work/nana_extracted/allsc_out
+# Buscar .cg
+find ~/work/nana_extracted/allsc_out -name "*.cg" -exec file {} \;
+# Verificar codificación
+head -c 500 ~/work/nana_extracted/allsc_out/evt_001.cg | iconv -f SHIFT-JIS -t UTF-8
+```
+
+#### 1.5.2 Diálogos y menús (`.nkf`, `.nkt`)
+```bash
+# Buscar en strings del ELF y NKP
+strings -n 4 SLPM_659.14 | grep -iE '\.(nkf|nkt)$' | sort -u
+# Extraer NKF/NKT de paquetes pequeños (UI_WIN.NKP, SELECT2.NKP, etc.)
+python3 tools/parse_nkp.py UI_WIN.NKP 0 --extract ~/work/nana_extracted/ui_out
+```
+
+#### 1.5.3 Formato `.cg` (hipótesis inicial)
+- Texto plano Shift-JIS con códigos de control (color, velocidad, salto, voz ID, choices).
+- Estructura por líneas/dialogos con IDs de voz referenciando `RWAV/V###.RWS`.
+
+### 1.6 Pipeline de traducción (herramientas Python)
+
+**Estructura de datos por línea:**
+```json
+{
+  "id": "evt_001_0042",
+  "source_file": "evt_001.cg",
+  "offset": 0x1A3C,
+  "japanese": "「ねえ、知ってる？\nこの街で一番高いビルの屋上から……",
+  "context": "Nana Osaki, rooftop scene, night",
+  "character": "NANA_O",
+  "voice_id": 1324,
+  "control_codes": ["WAIT_INPUT", "NEWLINE"],
+  "spanish": "",
+  "status": "pending",          // pending | translated | reviewed | approved
+  "translator_notes": "",
+  "reviewer_notes": ""
+}
+```
+
+**Operaciones CLI:**
+```bash
+# 1. Extraer todo a workspace/
+python3 tools/translate_extract.py --iso /mnt/c/Work/Nana-port/Nana.iso \
+  --out translation/workspace --format json
+
+# 2. Exportar a formato editable (CSV/PO/JSONL)
+python3 tools/translate_export.py --in translation/workspace --out translation/workspace/dialogues.csv
+
+# 3. (Humano) Editar translation/workspace/dialogues.csv en LibreOffice / VS Code / poedit
+
+# 4. Reinsertar y verificar checksum / round-trip
+python3 tools/translate_insert.py --in translation/workspace --iso-src /mnt/c/Work/Nana-port/Nana.iso \
+  --iso-dst ~/work/nana_patched.iso --verify
+
+# 5. Probar en Play! / PCSX2
+```
+
+**Glosario y memoria de traducción:**
+- `translation/glossary.yml` — términos fijos (nombres, lugares, honoríficos).
+- `translation/tm.json` — memoria de traducción (source → target + contexto).
+
+### 1.7 Fuente para español
+- Buscar TTF/OTF con: `a-z A-Z á é í ó ú ü ñ ¿ ¡` + kana + símbolos de juego.
+- Candidatas: **Noto Sans JP / CJK JP** (Google, OFL), **M+ FONTS**, **BIZ UDPGothic**.
+- Generar atlas de texturas en runtime o compilar como bitmap TIM2-replacement.
+- Manejo de ancho variable (proporcional) vs. monospace original → medir en píxeles GS.
+
+---
+
+## FASE 2 — Prueba de Viabilidad Nativa (Vertical Slice Técnico)
+
+### 2.1 Exportar mapa de funciones desde Ghidra
+```bash
+# En Ghidra (headless o GUI + script)
+# File → Export → Function Map (CSV/TOML para PS2Recomp)
+# O usar script de PS2Recomp:
+# ps2xRecomp/tools/ghidra/ExportPS2Functions.java
+```
+
+### 2.2 Generar C++ con PS2Recomp
+```bash
+cd third_party/PS2Recomp
+cmake -S . -B out/build
+cmake --build out/build --config Release
+
+# Configuración mínima para Nana
+cat > ~/work/nana_recomp/config.toml <<'EOF'
+general.input = "/mnt/c/Work/Nana-port/extracted/SLPM_659.14"
+general.ghidra_output = "/mnt/c/Work/Nana-port/extracted/ghidra_functions.csv"
+general.output = "/mnt/c/Work/Nana-port/extracted/recomp_out"
+general.single_file_output = false
+general.low_memory_mode = true
+general.output_worker_threads = 0
+general.patch_syscalls = false
+general.patch_cop0 = false
+general.patch_cache = false
+general.stubs = ["printf", "memcpy", "memset", "memmove", "strlen", "strcpy", "strncpy"]
+general.skip = []
+EOF
+
+./out/build/ps2_recomp ~/work/nana_recomp/config.toml
+```
+
+### 2.3 Compilar runtime mínimo + código recompilado (Windows)
+```cmake
+# CMakeLists.txt raíz del port
+cmake_minimum_required(VERSION 3.25)
+project(nana_pc LANGUAGES CXX C)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# Opciones
+option(BUILD_TESTS "Build unit tests" ON)
+option(ENABLE_VULKAN "Enable Vulkan renderer" ON)
+
+# Subdirectorios
+add_subdirectory(third_party/PS2Recomp/ps2xRuntime)  # si se usa como subproyecto
+add_subdirectory(src)
+add_subdirectory(tests)
+```
+
+**Runtime mínimo (src/):**
+- `ee/` — modelo de memoria plano 64-bit, tabla de funciones por dirección, syscall dispatcher.
+- `iop/` — stubs HLE para `SifLoadModule`, `SifCallRpc`, `sceCdRead`, `sceMpeg*`, `RWA.IRX` interface.
+- `disc/` — lector ISO 9660 simple (solo `file::read(offset, size)`), resolver `cdrom0:\PATH;1`.
+- `gs/` — backend **headless** primero (sin dibujar), luego Vulkan.
+- `audio/` — decodificador ADPCM (VAG-like 16-byte frames), mixer estéreo, salida WASAPI/miniaudio.
+- `video/` — stub IPU/PSS (reproducir como vídeo externo o saltar).
+- `input/` — mapeo teclado/XInput → estado PAD PS2.
+- `main.cpp` — bucle: `EE::step() → IOP::poll() → GS::frame() → Audio::update() → Input::poll()`.
+
+### 2.4 Primer arranque (headless)
+```bash
+# Compilar
+cmake --preset=release
+cmake --build build/Release
+
+# Ejecutar con ISO como "disco"
+./build/Release/nana_pc.exe --iso "C:\Work\Nana-port\Nana.iso" --headless --trace 1 --seconds 10
+```
+**Criterios de éxito:**
+- ELF carga en `0x00100000`, `$gp` correcto.
+- `crt0` → `bootstrap` → `_start` → `main` (`0x0013B8B0`).
+- `Game__Init` → `Game__Main` loop arranca.
+- Syscalls y RPC básicos responden (aunque sea `ret0`).
+- Overlay `SHOP2R` / `JOBFND2R` se mapean en `0x00B7F800` y sus entry points se llaman.
+- No crash en 10 s simulados.
+
+### 2.5 Difftesting contra PS2Recomp / Rizin
+```bash
+# Comparar trazas de registros en puntos de control
+# PS2Recomp incluye difftest; integrar en CI
+./build/Release/difftest.exe --elf SLPM_659.14 --checkpoints 0x13B8B0,0x141D90,0x177FD0
+```
+
+### 2.6 Resolver bloqueos críticos (iterativo)
+| Bloqueo | Solución |
+|---|---|
+| Syscalls no implementadas | Añadir a `ps2xRuntime` o stubs HLE en `src/iop/syscalls.cpp` |
+| Overlays no cargan | Implementar cargador MWo3 en `src/disc/overlay_mwo3.cpp` |
+| ABI CodeWarrior (`$t0–$t3` para args 5–8) | Ver `src/common/ee_custom_abi.h` de PS2-NANA-decomp; replicar en runtime |
+| GS/VU instrucciones | Primero stubs; luego backend Vulkan real (Fase 4) |
+| Audio RWA | Decodificar frames 16-byte ADPCM; reproducir vía miniaudio |
+| PSS video | Saltar inicialmente; luego integrar libav/ffmpeg para MPEG-2 + ADX |
+
+---
+
+## FASE 3 — Vertical Slice Jugable (Menú + Una Escena en Español)
+
+### 3.1 Renderizador GS/VU (Vulkan)
+- **Opción A:** `paraLLEl-GS` (Vulkan, usado en halogen) — maduro, probado.
+- **Opción B:** `gs` de `ps2kit` (software rasteriser + Vulkan path) — más control.
+- **Opción C (ELEGIDA para el vertical slice, ADR-010):** Escribir backend mínimo propio (solo lo que Nana usa: sprites 2D, texto, blending, sin 3D complejo). Migrar/evaluar A o B si aparece algo no soportado.
+
+**Nana es 2D/visual novel:** principalmente **sprites, backgrounds, texto, transiciones, blending alpha**. No requiere VU1 microcode complejo. Prioridad: `GIF` path 2 (VIF1 → GIF directo) para sprites; `VU0` macro mode para transformaciones 2D.
+
+**Hitos gráficos:**
+1. Frame en blanco → clear + present.
+2. Dibujar un quad texturado (logo Konami / opening).
+3. Renderizar texto con fuente propia (atlas dinámico).
+4. Blending aditivo/alpha para transiciones (fade in/out).
+5. Sincronía VBlank (60 Hz NTSC) → frame pacing.
+
+### 3.2 Audio completo
+- **SPU2 / RWA.IRX:** El juego usa driver Konami `RWA.IRX` (no SPU2 estándar).
+- **Formato RWS:** frames ADPCM de 16 bytes (byte[1] = 0x02 constante), sin TOC.
+- **Tablas en ELF:**
+  - `g_VoiceBankTable` @ `0x001F6070` — 25 bancos × 500 líneas = 12 311 voces.
+  - `BGM_table` @ `0x001F5E5C` — 30 entradas BGM.
+- **Implementación:**
+  - Decodificador ADPCM propio (basado en VAG/PS-ADPCM).
+  - Cargar `RWAV/V###.RWS` y `RWAB/BGM_###.RWS` desde ISO a demanda.
+  - Mezclador estéreo 48 kHz → miniaudio / WASAPI.
+  - `Voice__Play(id)` → buscar banco → stream archivo → decodificar en hilo audio.
+
+### 3.3 Input y UI
+- Mapeo: `DualShock 2` → `XInput` / `Teclado`.
+- Vibración: `Pad__SetOutputs` → `XInputSetState` (motor fuerte/débil).
+- Menú debug (Dear ImGui): selector de escena, visor de memoria, logs.
+
+### 3.4 Integración de traducción
+- Cargar `translation/workspace/dialogues_compiled.bin` (formato binario rápido) en runtime.
+- Hook en función que renderiza texto (identificada en decomp: `Message__Draw` o similar).
+- Sustituir string SHIFT-JIS por UTF-8 → atlas de glifos → draw.
+- Manejar códigos de control: espera, velocidad, nombre personaje, choices, voice ID.
+- **Prueba:** escena `evt_001` (opening) con 10–20 líneas traducidas.
+
+### 3.5 Criterios de aceptación del Vertical Slice
+- [ ] `nana_pc.exe` arranca sin PCSX2/Play!.
+- [ ] Carga `Nana.iso` proporcionada por usuario (ruta CLI o diálogo).
+- [ ] Muestra logo Konami / opening movie (PSS o saltado).
+- [ ] Llega al menú principal (Start, Load, Options, Gallery).
+- [ ] Permite iniciar nueva partida.
+- [ ] Juega la **primera escena narrativa** (evt_001) con:
+  - [ ] Texto en español neutro legible.
+  - [ ] Fuente con acentos y `ñ ¿ ¡`.
+  - [ ] Saltos de línea y áreas de diálogo correctos.
+  - [ ] Voces japonesas sincronizadas.
+  - [ ] Transiciones (fade) funcionando.
+  - [ ] Input responde (avanzar texto, menú choices).
+- [ ] Comparación visual lado a lado con Play! (capturas automáticas).
+- [ ] 60 FPS estables en hardware medio (GTX 1060 / RX 580 / iGPU moderna).
+
+---
+
+## FASE 4 — Juego Completo
+
+### 4.1 Cobertura de overlays y modos
+| Overlay / Módulo | Función | Estado |
+|---|---|---|
+| `SHOP2R` | Tienda / customización | |
+| `JOBFND2R` | Minijuego búsqueda empleo | |
+| `CHMAKE` | Character maker | |
+| `CLOTHES2` | Ropa / vestuario | |
+| `INTERIOR` | Fondos interiores | |
+| `MISC_BG` | Fondos misceláneos | |
+| `ROLL` | Créditos / ending roll | |
+| `SELECT2` | Selección capítulo / personaje | |
+| `SHIFTBG` | Transiciones de fondo | |
+| `TITLE` | Pantalla título | |
+| `UI_WIN` | Ventanas UI | |
+| `WORK` | Work / juego principal | |
+| `ACCE`, `MEMOCA`, `EPI_TXT` | Accesorios, memory card, episodios | |
+
+Cada overlay:
+1. Cargar MWo3 en `0x00B7F800`.
+2. Resolver relocations.
+3. Llamar entry point (exportado en tabla del overlay).
+4. Verificar que no pisa memoria del ELF principal.
+
+### 4.2 Capítulos, rutas y elecciones
+- Identificar máquina de estados de historia (`Scene__Update`, `Mode__Update`).
+- Mapear flags/banderas de decisiones → rutas (Nana O / Nana K / otras).
+- Probar **todas las rutas** con saved games de referencia (Play! exporta memory cards `.ps2`).
+
+### 4.3 Minijuegos y sistemas auxiliares
+- Búsqueda de empleo (simulación stats).
+- Character maker (sprites compuestos).
+- Tienda / guardarropa.
+- Gallery / extras (CGs, música, voces desbloqueables).
+
+### 4.4 Vídeos PSS y subtítulos
+- `RWA/OPMV.PSS` → MPEG-2 + ADX audio.
+- Opciones:
+  - Reproducir con `libavcodec` / `ffmpeg` en hilo separado → textura Vulkan.
+  - Extraer frames offline → texturas + audio ADPCM → reproducir nativo.
+- Subtítulos: superponer líneas traducidas sincronizadas (timestamps de PSS o cues en script).
+- **Decisión vertical slice (ADR-007 actualizado):** el fallback «saltar vídeo» es aceptable; la reproducción real con ffmpeg de carga dinámica queda para después del vertical slice.
+
+### 4.5 Guardado nativo
+- Formato propio (JSON / sqlite / binario) con versión.
+- Compatibilidad opcional: leer `.ps2` memory card de Play!/PCSX2 (formato conocido).
+- Auto-guardado en decisiones clave + guardado manual en menú.
+- **Decisión (ADR-008 actualizado):** prioridad formato nativo JSON para el vertical slice; compat `.ps2` después.
+
+### 4.6 Mejoras de PC (post-equivalencia)
+- Resolución nativa (1080p, 1440p, 4K) + escalado entero / FSR.
+- Panorámico 16:9 (letterbox original 4:3 → expandir backgrounds si arte lo permite).
+- Filtros: CRT, scanlines, bilinear, nearest-neighbor.
+- Re-mapeo completo de teclado/mando.
+- Velocidad de texto configurable, auto-advance, log de diálogo.
+- Saltar escenas ya vistas (skip read).
+- Capturas de pantalla / compartir.
+
+---
+
+## FASE 5 — Traducción Completa y QA
+
+### 5.1 Alcance estimado
+- Scripts principales: ~15 000–25 000 líneas (visual novel largo).
+- Menús, UI, items, system messages: ~2 000 líneas.
+- **Total:** ~20 000–30 000 entradas.
+
+### 5.2 Flujo de trabajo
+1. **Extracción completa** → `translation/workspace/` (JSON por archivo).
+2. **Pre-traducción automática** (opcional): MT (DeepL, Google, local LLM) + glosario → borrador.
+3. **Traducción humana** — por capítulos/archivos, con contexto (capturas, voice ID, personaje).
+4. **Revisión cruzada** — segundo par de ojos, consistencia terminológica, tono.
+5. **Inserción y build** → `nana_pc.exe` + assets de texto.
+6. **QA jugado** — *playthrough* completo por ruta, logging de:
+   - Desbordes de texto (overflow).
+   - Fuentes faltantes (glifos no cubiertos).
+   - Choques de código de control.
+   - Desincronización voz/texto.
+   - Errores de encoding (mojibake).
+7. **Corrección y repetición** hasta 0 issues críticos.
+
+### 5.3 Herramientas de QA
+```bash
+# Verificar cobertura
+python3 tools/translate_coverage.py --workspace translation/workspace --report
+
+# Detectar overflows (ancho en píxeles vs. cuadro de diálogo)
+python3 tools/translate_check_overflow.py --workspace translation/workspace --font assets/fonts/noto_sans_jp_regular.ttf --max-width 580
+
+# Comparar round-trip ISO patcheada
+python3 tools/translate_insert.py --verify --iso-src Nana.iso --iso-dst Nana_patched.iso
+```
+
+### 5.4 Glosario base (ejemplo)
+```yaml
+# translation/glossary.yml
+NANA_O: "Nana (Osaki)"        # Nana Osaki
+NANA_K: "Nana (Komatsu)"      # Nana Komatsu
+HACHI: "Hachi"                # Apodo de Nana K.
+REN: "Ren"
+TAKUMI: "Takumi"
+SHOJI: "Shoji"
+NOBU: "Nobu"
+YASU: "Yasu"
+BLACK_STONES: "Black Stones"
+TRAPNEST: "Trapnest"
+```
+
+---
+
+## FASE 6 — Empaquetado, Distribución y Documentación
+
+### 6.1 Instalador / Release
+- **Portable:** ZIP con `nana_pc.exe`, `assets/`, `shaders/`, `fonts/`, `README.txt`, `LICENSES.txt`.
+- **Instalador opcional:** Inno Setup / NSIS (asociar `.iso`, crear accesos directos).
+- **Actualizaciones:** GitHub Releases + auto-updater (opcional).
+
+### 6.2 Documentación de usuario
+- `README.md` — cómo jugar: "Arrastra tu `Nana.iso` al ejecutable o usa `--iso ruta`".
+- `CONTROLS.md` — mapeo default + cómo cambiarlo.
+- `TROUBLESHOOTING.md` — errores comunes, logs, Vulkan validation layers.
+- `TRANSLATION.md` — créditos traductores, cómo reportar erratas.
+
+### 6.3 Cumplimiento legal
+- **Ningún asset del juego en el repo ni en releases.**
+- **Proyecto personal, sin distribución de binarios ni assets (ADR-011):** el repositorio de código en GitHub es público únicamente como fuente (código, docs y herramientas), sin releases, binarios ni assets del juego; se simplifican obligaciones de distribución, pero se mantiene higiene de licencias y avisos.
+- Código propio: **MIT**.
+- PS2Recomp runtime (GPL-3.0): al no distribuirse, no se exige aislamiento DLL ni liberar el port; documentado en `LICENSES.txt`/`NOTICE`.
+- `LICENSES.txt` con todas las licencias de terceros.
+- `NOTICE` con copyrights.
+
+### 6.4 CI/CD (GitHub Actions)
+```yaml
+# .github/workflows/ci.yml
+on: [push, pull_request]
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: recursive }
+      - name: Setup MSVC + CMake + Ninja + Vulkan SDK
+        uses: ./.github/actions/setup-build-env
+      - name: Configure
+        run: cmake --preset=release
+      - name: Build
+        run: cmake --build build/Release --parallel
+      - name: Unit tests
+        run: ctest --test-dir build/Release --output-on-failure
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with: { name: nana-pc-windows, path: build/Release/nana_pc.exe }
+```
+
+---
+
+## CRONOGRAMA ESTIMADO (orientativo)
+
+| Fase | Hitos | Duración estimada |
+|---|---|---|
+| 0. Entorno | Tools, WSL2, REA, Ghidra, repo, submódulos | 1–2 semanas |
+| 1. Reconocimiento + Textos | ISO探索, ELF/overlay analysis, extractor textos, pipeline traducción | 3–4 semanas |
+| 2. Viabilidad nativa | PS2Recomp → C++, runtime mínimo, headless boot, difftest | 4–6 semanas |
+| 3. Vertical Slice | GS/Vulkan 2D, audio RWS, input, 1 escena traducida jugable | 6–8 semanas |
+| 4. Juego completo | Todos overlays, capítulos, rutas, minijuegos, vídeo, guardado | 12–20 semanas |
+| 5. Traducción + QA | Extracción total, traducción, revisión, playthroughs, fixes | 8–16 semanas (paralelo F4) |
+| 6. Release | Empaquetado, docs, CI, legal, primer release | 2–3 semanas |
+| **Total** | **Proyecto completo** | **~9–14 meses** |
+
+> **Nota:** La traducción (Fase 5) puede avanzar en paralelo desde Fase 1. El cuello de botella técnico suele ser Fase 2–3.
+
+---
+
+## RIESGOS Y MITIGACIONES
+
+| Riesgo | Probabilidad | Impacto | Mitigación |
+|---|---|---|---|
+| PS2Recomp no compila / genera código incorrecto para este ELF | Media | Alto | Tener `ps2kit` y decompilación manual como plan B; aislar subsistemas problemáticos |
+| Overlays MWo3 con relocations complejas / código auto-modificante | Media | Alto | Analizar todos los overlays en Fase 1; escribir cargador robusto con validación |
+| GS/VU: Nana usa paths no soportados por backend elegido | Baja–Media | Medio | Empezar con software rasteriser (ps2kit) para validar lógica; migrar a Vulkan después |
+| Audio RWA: formato ADPCM propietario no estándar | Media | Medio | Reverse engineering del driver `RWA.IRX` en Ghidra; frames 16-byte son pista fuerte |
+| Texto: códigos de control no documentados rompen reinserción | Media | Medio | Round-trip test temprano (Fase 1.6); formato intermedio con metadatos completos |
+| Traducción: volumen grande, pocos revisores | Alta | Medio | Glosario + TM + MT-assisted draft; dividir por capítulos; QA automatizado |
+| Legal: DMCA / takedown por distribuir assets accidentalmente | Baja | Crítico | `.gitignore` estricto, CI que falla si detecta extensiones de assets, revisión manual pre-release |
+| BIOS/ISO: usuario no sabe proveer su copia | Media | Bajo | Documentación clara, drag-and-drop, auto-detección en carpetas comunes |
+
+---
+
+## DECISIONES TÉCNICAS CLAVE (ADRs)
+
+| ADR | Decisión | Justificación |
+|---|---|---|
+| ADR-001 | Runtime en C++20, Windows x64 primero | Ecosistema maduro, Vulkan, toolchain estable |
+| ADR-002 | PS2Recomp para código EE, decomp manual para subsistemas críticos | Velocidad inicial + control donde importa |
+| ADR-003 | Play! como referencia dinámica (sin BIOS) | Legal, funcional para Nana (playable), cross-platform |
+| ADR-004 | Traducción externa UTF-8, hook en render de texto | Separación código/datos, reutilizable en parche ISO |
+| ADR-005 | Fuente Noto Sans JP (OFL) + **atlas dinámico en runtime (confirmado)** | Cobertura latina + kana, licencia permisiva, escalable |
+| ADR-006 | Audio: miniaudio (MIT) + decodificador ADPCM propio | Sin dependencias pesadas, control total del formato RWS |
+| ADR-007 | Vídeo: ffmpeg (LGPL) carga dinámica opcional; **vertical slice salta vídeo (confirmado)** | Evitar LGPL en binario principal; desbloquea Fase 3 |
+| ADR-008 | Guardado: **formato propio JSON primero**, compat opcional `.ps2` después (confirmado) | Simplicidad, versionado, portabilidad |
+| ADR-009 | Licencia del port: MIT propio + GPL-3.0 documental por PS2Recomp runtime | Sin distribución no aplica copyleft; avisos conservados |
+| ADR-010 | **Backend GS del vertical slice: propio mínimo (Opción C)** | Nana es 2D (sprites/blend/texto); menor integración, más rápido de validar |
+| ADR-011 | **Proyecto personal, sin distribución de binarios ni assets** (licencia/privacy relaxed); repo de código público source-only, sin releases | Uso propio; sin release público de binarios ni assets; obligación copyleft práctica no aplica al no distribuir ejecutables |
+| ADR-012 | **Gestión con agentes: OpenCode + ECC con config de proyecto (`opencode.json` + `AGENTS.md`)** | Skills ECC relevantes precargadas por proyecto; estándares consistentes |
+| ADR-013 | **CI: build local primero; GitHub Actions (windows-latest) después** | Remote GitHub ya configurado; validar toolchain local antes |
+
+---
+
+## PRÓXIMOS PASOS INMEDIATOS (esta semana)
+
+1. [x] Crear repositorio `nana-pc` con estructura de §0.2 y `.gitignore` (2026-12-19; remote GitHub `ReyXD-cu/NanaPort` ya conectado).
+2. [ ] Instalar herramientas en Windows y WSL2 (§0.3).
+3. [ ] Configurar REA + Ghidra + Emotion Engine Reloaded en WSL2 (§0.4).
+4. [x] Verificar hash de la ISO (§0.5) — confirmado 2026-12-19: `4491920966F6CC5412AB5E58D01E4BA7EABB1FC4E677C7D58254D3FAE8120419`.
+5. [ ] Clonar submódulos (§0.6). (Nota: verificar si `PS2-NANA-decomp` es público y está mantenido.)
+6. [ ] Extraer ELF + 2–3 overlays + 2 NKP de muestra (§1.2).
+7. [ ] Ejecutar análisis ELF básico (§1.3) y volcar función map a CSV.
+8. [ ] Escribir `tools/parse_nkp.py` y `tools/parse_mwo3.py` basados en docs de PS2-NANA-decomp.
+9. [ ] Probar extracción de un `.cg` y visualizar Shift-JIS → UTF-8.
+10. [ ] Definir formato JSON de línea de diálogo y escribir `translate_extract.py` esqueleto.
+
+### Decisiones confirmadas 2026-12-19
+
+- **Licencia (ADR-009/011):** proyecto personal y no distribuido → sin aislamiento DLL ni obligaciones de release; avisos de licencia conservados.
+- **Backend GS (ADR-010):** Opción C (backend mínimo propio) para el vertical slice.
+- **Vídeo PSS:** fallback «saltar vídeo» aceptado para el vertical slice; ffmpeg dinámico después.
+- **Fuente (ADR-005):** atlas dinámico en runtime con Noto Sans JP.
+- **Guardado (ADR-008):** formato nativo JSON primero; compat `.ps2` después.
+- **CI (ADR-013):** build local primero; GitHub Actions después.
+- **ECC/OpenCode (ADR-012):** config de proyecto `opencode.json` + `AGENTS.md` con skills ECC relevantes.
+
+---
+
+## CONTACTO Y COLABORACIÓN
+
+- **Issues:** GitHub Issues del repo `nana-pc` (plantillas: Bug, Translation, Reverse Engineering, Feature).
+- **Discusiones técnicas:** GitHub Discussions / Discord del proyecto (por crear).
+- **Traducción:** Hoja de cálculo compartida / Weblate / Crowdin (cuando haya volumen).
+- **Revisión legal:** Consultar a abogado especializado en preservación de software / fair use antes de release público.
+
+---
+
+*Documento vivo. Actualizar con cada hito completado y decisión nueva. Última revisión: 2026-12-19.*
