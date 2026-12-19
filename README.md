@@ -11,8 +11,10 @@ Port nativo en C++20 del videojuego **Nana (ナナ)** de PlayStation 2 (SLPM-659
 - [x] Repositorio y estructura base
 - [x] Hash SHA-256 de `Nana.iso` verificado
 - [x] Configuración de agentes (OpenCode + ECC) en `opencode.json` y `AGENTS.md`
-- [ ] Herramientas de build/análisis instaladas
-- [ ] Submódulos clonados
+- [x] Herramientas de build/análisis instaladas en Windows (VS 2026/MSVC 19.50, CMake 4.1.1, Ninja 1.12.1, Vulkan SDK 1.4.370.0, Python 3.13.17, 7-Zip 26.06)
+- [x] WSL2 con Ubuntu 26.04.1 LTS
+- [x] Submódulos clonados y fijados (`PS2Recomp`, `ps2kit`, `PS2-NANA-decomp`, `ghidra-emotionengine-reloaded`)
+- [ ] REA + Ghidra + Emotion Engine Reloaded + Rizin configurados (WSL2)
 
 Consulta el plan completo en [`PLAN.md`](PLAN.md).
 
@@ -53,14 +55,13 @@ NanaPort/
 ## Requisitos
 
 - Windows 10/11 x64
-- Visual Studio 2022 17.8+ (MSVC 19.38+) con soporte C++20
-- CMake 3.25+, Ninja 1.11+
-- Vulkan SDK 1.3.275+
-- Python 3.11+
-- Git
-- 7-Zip (para inspeccionar/extraer la ISO)
+- Visual Studio 2022 17.8+ o superior (en este entorno: VS Professional 2026 18.2, MSVC 19.50)
+- CMake 3.25+ y Ninja (incluidos con Visual Studio; aquí 4.1.1 y 1.12.1)
+- Vulkan SDK 1.3.275+ (aquí 1.4.370.0)
+- Python 3.11+ (aquí 3.13.17)
+- Git y 7-Zip (ISO)
 
-Para análisis estático (WSL2 Ubuntu 24.04): Node.js 22 LTS, REA, Ghidra 12.1+, Rizin y la extensión `ghidra-emotionengine-reloaded`.
+Para análisis estático (WSL2 Ubuntu 24.04+; aquí Ubuntu 26.04.1): Node.js 22 LTS, REA, Ghidra 12.1+, Rizin y la extensión `ghidra-emotionengine-reloaded`.
 
 ## Puesta en marcha
 

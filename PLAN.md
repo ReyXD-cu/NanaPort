@@ -83,12 +83,12 @@ nana-pc/
 | Ninja | 1.11+ | winget / choco | Generador rápido | ✅ 1.12.1 (incluido en VS 2026) |
 | Visual Studio 2022 / Build Tools | 17.8+ (MSVC 19.38+) | VS Installer | Compilador C++20 | ✅ VS Professional 2026 18.2 (MSVC 19.50.35723 x64) |
 | Windows SDK | 10.0.22621+ | VS Installer | Headers/librerías sistema | ✅ 10.0.26100.0 |
-| Vulkan SDK | 1.3.275+ | LunarG installer | Gráficos | ⚠️ Runtime 1.4.321 presente; faltan headers/libs del SDK |
-| Python | 3.11+ | winget / python.org | Herramientas, extracción | ⏳ Pendiente |
-| 7-Zip | 23+ | winget / 7-zip.org | Listar/extraer ISO | ⏳ Pendiente |
+| Vulkan SDK | 1.3.275+ | LunarG installer | Gráficos | ✅ 1.4.370.0 (`C:\VulkanSDK\1.4.370.0`; `VULKAN_SDK`/`VK_SDK_PATH` en env de máquina) |
+| Python | 3.11+ | winget / python.org | Herramientas, extracción | ✅ 3.13.17 (instalación por usuario; en PATH de usuario) |
+| 7-Zip | 23+ | winget / 7-zip.org | Listar/extraer ISO | ✅ 26.06 (`C:\Program Files\7-Zip\7z.exe`) |
 | Play! (emulador) | 0.77+ / latest CI | GitHub Actions artifacts | Referencia dinámica sin BIOS | ⏳ Pendiente |
 | (Opcional) PCSX2 | 2.0+ | pcsx2.net | Solo si se necesita su depurador | — |
-| (Opcional) VS Code / CLion | — | — | IDE | — |
+| (Opcional) VS Code / CLion | — | — | IDE | VS Code ya instalado |
 
 > **Nota:** el compilador (MSVC 19.50), CMake y Ninja se invocan desde el entorno de
 > Visual Studio (`vcvars64.bat`) o mediante el generador Visual Studio de CMake; no
@@ -96,9 +96,11 @@ nana-pc/
 > VS 2026 18.x es posterior y compatible con el mínimo requerido VS 2022 17.8+.
 
 #### En WSL2 (Ubuntu 24.04+) — Análisis estático
-> **Estado 2026-12-19:** WSL2 está habilitado con la distro `docker-desktop`; falta instalar
-> una distro Ubuntu para las herramientas de análisis. Hasta entonces, Ghidra/Java y los
-> scripts Python pueden ejecutarse en Windows.
+> **Estado 2026-12-19:** WSL2 operativo con **Ubuntu 26.04.1 LTS** (kernel 6.6.87.2)
+> instalado vía `wsl --install -d Ubuntu --no-launch`, además de `docker-desktop`.
+> En Windows ya hay OpenJDK 21 (Temurin), Node.js 26.13.1 y Python 3.13.17; dentro de
+> Ubuntu están git, python3, curl. Pendiente instalar en WSL: Node.js 22 LTS, REA,
+> Ghidra, Emotion Engine Reloaded, Rizin/rz-ghidra y dependencias Python.
 
 | Herramienta | Instalación | Uso |
 |---|---|---|
@@ -113,7 +115,7 @@ nana-pc/
 | capstone, lief, pyelftools | pipx / venv | ELF/desensamblado |
 | (Opcional) PCSX2 | flatpak / AppImage | Depurador dinámico en Linux |
 
-> **Nota:** REA en Windows usa el proveedor experimental de Ghidra (solo lectura) o WSL2. La configuración recomendada es ejecutar REA, Ghidra y Rizin **dentro de WSL2** con rutas Linux, y montar la carpeta del proyecto en `/mnt/c/Work/Nana-port`.
+> **Nota:** REA en Windows usa el proveedor experimental de Ghidra (solo lectura) o WSL2. La configuración recomendada es ejecutar REA, Ghidra y Rizin **dentro de WSL2** con rutas Linux, y montar la carpeta del proyecto en `/mnt/c/Work/NanaPort` (y el dump local en una ruta Linux, p. ej. `~/work/nana`).
 
 ### 0.4 Configuración inicial de REA
 ```bash
@@ -133,14 +135,27 @@ Get-FileHash -Algorithm SHA256 Nana.iso
 # Debe coincidir: 4491920966F6CC5412AB5E58D01E4BA7EABB1FC4E677C7D58254D3FAE8120419
 ```
 
-### 0.6 Clonado de referencias
+### 0.6 Submódulos de referencia (clonados 2026-12-19)
+
 ```bash
-# Submódulos en third_party/
+# Registrados en .gitmodules y fijados por commit:
 git submodule add https://github.com/ran-j/PS2Recomp.git third_party/PS2Recomp
 git submodule add https://github.com/vs-sr-dev/ps2kit.git third_party/ps2kit
 git submodule add https://github.com/sayoridev/PS2-NANA-decomp.git third_party/PS2-NANA-decomp
 git submodule add https://github.com/chaoticgd/ghidra-emotionengine-reloaded.git third_party/ghidra-emotionengine-reloaded
 ```
+
+| Submódulo | Revisión fijada | Licencia verificada | Estado |
+|---|---|---|---|
+| `PS2Recomp` | `a25c97a` (v0.4-62) | GPL-3.0 | ✅ Público y activo (push 2026-12-11) |
+| `ps2kit` | `f88f20d` (main) | MIT | ✅ Público y activo (push 2026-10-20) |
+| `PS2-NANA-decomp` | `cc61eb5` (main) | MIT (código/docs reconstruidos; sin derechos de juego) | ✅ Público y activo (push 2026-10-20); muy relevante: docs de formato y 105 funciones reconstruidas |
+| `ghidra-emotionengine-reloaded` | `4c787f8` (v2.1.39) | Apache-2.0 | ✅ Público y activo (push 2026-10-29) |
+
+> **Hallazgo:** `ps2kit` ya implementa en Python puro lectura de discos ISO/CUE, paquetes
+> MWo3, ELF/EE, ADPCM/PSS y un runtime de referencia. `PS2-NANA-decomp/docs/` documenta
+> el mapa de la ISO, el formato NKP (cabecera + índice), MWo3 y el ELF principal
+> (`SLPM_659.14`, 4.864.752 bytes). Usarlos como base acelera las fases 1–2.
 
 ---
 
@@ -651,7 +666,7 @@ jobs:
 | ADR-009 | Licencia del port: MIT propio + GPL-3.0 documental por PS2Recomp runtime | Sin distribución no aplica copyleft; avisos conservados |
 | ADR-010 | **Backend GS del vertical slice: propio mínimo (Opción C)** | Nana es 2D (sprites/blend/texto); menor integración, más rápido de validar |
 | ADR-011 | **Proyecto personal, sin distribución de binarios ni assets** (licencia/privacy relaxed); repo de código público source-only, sin releases | Uso propio; sin release público de binarios ni assets; obligación copyleft práctica no aplica al no distribuir ejecutables |
-| ADR-012 | **Gestión con agentes: OpenCode + ECC con config de proyecto (`opencode.json` + `AGENTS.md`)** | Skills ECC relevantes precargadas por proyecto; estándares consistentes |
+| ADR-012 | **Gestión con agentes: OpenCode + ECC con config de proyecto (`opencode.json` + `AGENTS.md`)** | `instructions` del proyecto sustituye al global y precarga solo skills relevantes; catálogo ECC global disponible bajo demanda |
 | ADR-013 | **CI: build local primero; GitHub Actions (windows-latest) después** | Remote GitHub ya configurado; validar toolchain local antes |
 
 ---
@@ -659,10 +674,10 @@ jobs:
 ## PRÓXIMOS PASOS INMEDIATOS (esta semana)
 
 1. [x] Crear repositorio `nana-pc` con estructura de §0.2 y `.gitignore` (2026-12-19; remote GitHub `ReyXD-cu/NanaPort` ya conectado).
-2. [ ] Instalar herramientas en Windows y WSL2 (§0.3).
+2. [x] Instalar herramientas en Windows y WSL2 (§0.3) — 2026-12-19: VS Professional 2026 18.2 (MSVC 19.50.35723), CMake 4.1.1, Ninja 1.12.1, Windows SDK 10.0.26100.0, Vulkan SDK 1.4.370.0, Python 3.13.17, 7-Zip 26.06, OpenJDK 21, Node.js 26.13.1; WSL2 con Ubuntu 26.04.1 LTS. Pendientes en WSL: Node, REA, Ghidra, Rizin.
 3. [ ] Configurar REA + Ghidra + Emotion Engine Reloaded en WSL2 (§0.4).
 4. [x] Verificar hash de la ISO (§0.5) — confirmado 2026-12-19: `4491920966F6CC5412AB5E58D01E4BA7EABB1FC4E677C7D58254D3FAE8120419`.
-5. [ ] Clonar submódulos (§0.6). (Nota: verificar si `PS2-NANA-decomp` es público y está mantenido.)
+5. [x] Clonar submódulos (§0.6) — 2026-12-19: `PS2Recomp@a25c97a`, `ps2kit@f88f20d`, `PS2-NANA-decomp@cc61eb5`, `ghidra-emotionengine-reloaded@4c787f8`; los 4 públicos, activos y con licencia verificada (ver `third_party/README.md`).
 6. [ ] Extraer ELF + 2–3 overlays + 2 NKP de muestra (§1.2).
 7. [ ] Ejecutar análisis ELF básico (§1.3) y volcar función map a CSV.
 8. [ ] Escribir `tools/parse_nkp.py` y `tools/parse_mwo3.py` basados en docs de PS2-NANA-decomp.

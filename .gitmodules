@@ -1,0 +1,12 @@
+[submodule "third_party/PS2Recomp"]
+	path = third_party/PS2Recomp
+	url = https://github.com/ran-j/PS2Recomp.git
+[submodule "third_party/ps2kit"]
+	path = third_party/ps2kit
+	url = https://github.com/vs-sr-dev/ps2kit.git
+[submodule "third_party/PS2-NANA-decomp"]
+	path = third_party/PS2-NANA-decomp
+	url = https://github.com/sayoridev/PS2-NANA-decomp.git
+[submodule "third_party/ghidra-emotionengine-reloaded"]
+	path = third_party/ghidra-emotionengine-reloaded
+	url = https://github.com/chaoticgd/ghidra-emotionengine-reloaded.git
