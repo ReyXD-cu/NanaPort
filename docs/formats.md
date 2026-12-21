@@ -17,6 +17,7 @@ Este documento prevalece sobre notas genéricas de referencia cuando difieren.
 | `tools/parse_nkp.py` | Inspeccionar/extraer NKP (planos, anidados o FAT embebida en ELF) |
 | `tools/parse_cg.py` | Decodificar/parsear scripts `.cg` y separar controles de texto |
 | `tools/translate_extract.py` | Extraer los diálogos de `STORY/ALLSC.NKP` a JSON/JSONL con informe |
+| `tools/translate_export.py` | Exportar el workspace a CSV o PO gettext editables |
 
 Los datos extraídos y los informes JSON van a directorios ignorados (`out/`,
 `extracted/`, `work/`). Las pruebas usan exclusivamente datos sintéticos.

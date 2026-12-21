@@ -2,7 +2,7 @@
 
 ## Estado actual
 
-- **Herramientas Python (Fase 1):** 115 tests unitarios en `tests/tools/`,
+- **Herramientas Python (Fase 1):** 125 tests unitarios en `tests/tools/`,
   todos pasando con fixtures sintéticos (sin ISO ni assets del juego).
 - **Runtime C++ (Fases 2–3):** pendiente; se añadirá `tests/unit/` con
   GoogleTest/CTest cuando existan los primeros módulos del runtime.
@@ -20,7 +20,8 @@ tests/
 │   ├── test_parse_nkp.py
 │   ├── test_parse_cg.py
 │   ├── test_functions_csv.py
-│   └── test_translate_extract.py
+│   ├── test_translate_extract.py
+│   └── test_translate_export.py
 ├── unit/                      # (previsto) GoogleTest del runtime C++
 ├── difftest/                  # (previsto) checkpoints de trazas
 └── fixtures/                  # (previsto) datos sintéticos compartidos

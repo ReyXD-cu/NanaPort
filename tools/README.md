@@ -20,13 +20,13 @@ necesitan la ISO.
 | `parse_nkp.py` | Parsear paquetes `NKP\x1A`, recorrer NKP anidados, listar una FAT embebida en ELF y extraer hojas `NKT`, `NF2`, VAG y `.cg`. |
 | `parse_cg.py` | Parsear y validar scripts narrativos `.cg` (CP932), separando texto y códigos de control. |
 | `translate_extract.py` | Extraer los diálogos de `STORY/ALLSC.NKP` a JSON/JSONL con acceso aleatorio a la ISO, validando la FAT del ELF contra el contenedor. |
+| `translate_export.py` | Exportar el workspace (esquema 1) a CSV o PO gettext editables, con filtros por capítulo/rol y escritura atómica. |
 
 ### Previstos (aún no implementados)
 
 | Script | Propósito |
 |---|---|
 | `parse_nkf_nkt.py` | Decodificar el contenido interno de `.nkf`/`.nkt` (menús, UI). |
-| `translate_export.py` | Exportar el workspace a CSV/PO para edición humana. |
 | `translate_insert.py` | Reinsertar traducciones en una copia de la ISO con verificación round-trip. |
 | `translate_coverage.py` | Informe de cobertura de traducción. |
 | `translate_check_overflow.py` | Detectar desbordes de texto según el ancho del cuadro de diálogo. |
@@ -55,6 +55,8 @@ python tools/parse_nkp.py extracted/SLPM_659.14 0x39B380 --elf --data ALLSC.NKP 
 # Scripts y diálogos
 python tools/parse_cg.py <ruta>/evt_001.cg --summary
 python tools/translate_extract.py --iso Nana.iso --out translation/workspace --format jsonl
+python tools/translate_export.py --workspace translation/workspace --format csv
+python tools/translate_export.py --workspace translation/workspace --format po
 ```
 
 > En PowerShell 5.1 los comodines (`*.cg`, `*.BIN`) no se expanden al pasarlos

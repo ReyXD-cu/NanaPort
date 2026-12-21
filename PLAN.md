@@ -308,7 +308,10 @@ python3 tools/parse_nkp.py UI_WIN.NKP 0 --extract ~/work/nana_extracted/ui_out
 python tools/translate_extract.py --iso Nana.iso \
   --out translation/workspace --format jsonl
 
-# 2. Exportar a formato editable (previsto: translate_export.py)
+# 2. Exportar a formato editable (implementado)
+python tools/translate_export.py --workspace translation/workspace --format csv
+python tools/translate_export.py --workspace translation/workspace \
+  --chapter evt_001 --role dialogue --format po
 # 3. (Humano) Editar el CSV/JSONL en LibreOffice / VS Code / poedit
 # 4. Reinsertar y verificar round-trip (previsto: translate_insert.py)
 ```
@@ -703,6 +706,7 @@ jobs:
 8. [x] Escribir `tools/parse_nkp.py` y `tools/parse_mwo3.py` basados en docs de PS2-NANA-decomp — más `parse_cg.py` e `iso_explore.py`; formatos verificados y documentados en `docs/formats.md`.
 9. [x] Probar extracción de un `.cg` y visualizar Shift-JIS → UTF-8 — validados los 1092 scripts (441 696 líneas, 148 241 cadenas, 0 errores de parseo/CP932).
 10. [x] Definir formato JSON de línea de diálogo y escribir `translate_extract.py` esqueleto — esquema 1 e implementación completa: 148 241 registros, 1092 scripts, validación FAT ↔ ALLSC sin discrepancias y `extract_report.json` (0 errores).
+11. [x] Implementar exportación editable del workspace — `tools/translate_export.py` (CSV/PO gettext, filtros por capítulo/rol, salida atómica UTF-8/LF) con 10 tests; `translation/workspace/README.md` reconciliado con el esquema 1.
 
 ### Decisiones confirmadas 2026-12-19
 
