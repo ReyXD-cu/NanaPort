@@ -96,36 +96,45 @@ nana-pc/
 > VS 2026 18.x es posterior y compatible con el mínimo requerido VS 2022 17.8+.
 
 #### En WSL2 (Ubuntu 24.04+) — Análisis estático
-> **Estado 2026-12-19:** WSL2 operativo con **Ubuntu 26.04.1 LTS** (kernel 6.6.87.2)
+> **Estado 2026-12-20:** WSL2 operativo con **Ubuntu 26.04.1 LTS** (kernel 6.6.87.2)
 > instalado vía `wsl --install -d Ubuntu --no-launch`, además de `docker-desktop`.
-> En Windows ya hay OpenJDK 21 (Temurin), Node.js 26.13.1 y Python 3.13.17; dentro de
-> Ubuntu están git, python3, curl. Pendiente instalar en WSL: Node.js 22 LTS, REA,
-> Ghidra, Emotion Engine Reloaded, Rizin/rz-ghidra y dependencias Python.
+> Stack de análisis instalado y verificado dentro de Ubuntu (ver tabla). El ELF
+> `SLPM_659.14` se importa en Ghidra headless como `r5900:LE:32:default` (extensión
+> EE Reloaded activa) y `rea doctor --provider ghidra` reporta el proveedor sano.
 
-| Herramienta | Instalación | Uso |
-|---|---|---|
-| Node.js | 22.x LTS (via nvm o apt) | REA CLI |
-| npm | incluido | REA |
-| REA | `npx rea-agents@latest setup` | Interfaz agente–herramientas |
-| Ghidra | 12.1+ (via SDKMAN o descarga) | Decompilación interactiva |
-| Emotion Engine Reloaded | Build Gradle + copiar a `Ghidra/Extensions` | Soporte R5900/VU0 en Ghidra |
-| Rizin + rz-ghidra | `cargo install rizin` o repo de distro | Análisis automatizado, scripts |
-| openjdk | 21 (para Ghidra/Gradle) | Runtime Java |
-| Python 3.12+ | apt | Scripts de análisis |
-| capstone, lief, pyelftools | pipx / venv | ELF/desensamblado |
-| (Opcional) PCSX2 | flatpak / AppImage | Depurador dinámico en Linux |
+| Herramienta | Versión instalada | Uso | Estado |
+|---|---|---|---|
+| Node.js | 22.24.0 (`/opt/node-v22.24.0-linux-x64`) | Runtime de REA | ✅ |
+| npm | 10.9.9 | Gestión de REA | ✅ |
+| REA | 7.2.0 (`rea-agents`) | Interfaz agente–herramientas | ✅ `rea doctor --provider ghidra` sano |
+| OpenJDK | 25.0.5.1 (por defecto; JDK 21 también presente) | Runtime de Ghidra 12.2 (exige Java ≥25) | ✅ |
+| Ghidra | 12.2 (build 20261016, `/opt/ghidra` → `/opt/ghidra_12.2_PUBLIC`) | Decompilación interactiva/headless | ✅ |
+| Emotion Engine Reloaded | v2.1.39 (SHA-256 `68a5657c…de70c6`) | Soporte R5900/VU0 en Ghidra (`Ghidra/Extensions/ghidra-emotionengine-reloaded`) | ✅ |
+| Rizin | 0.9.1 (`/usr/local`) | Análisis/disassembly automatizado | ✅ |
+| rz-ghidra | 0.9.0 (plugin `pdg`/`pdgx` en `/usr/local/lib/x86_64-linux-gnu/rizin/plugins`) | Descompilador Ghidra dentro de Rizin | ✅ |
+| Python 3 | 3.14.4 (venv `/opt/nanaport-venv`) | Scripts de análisis | ✅ |
+| capstone, lief, pyelftools | 5.0.7 / 1.0.0 / 0.33 | ELF/desensamblado | ✅ |
 
-> **Nota:** REA en Windows usa el proveedor experimental de Ghidra (solo lectura) o WSL2. La configuración recomendada es ejecutar REA, Ghidra y Rizin **dentro de WSL2** con rutas Linux, y montar la carpeta del proyecto en `/mnt/c/Work/NanaPort` (y el dump local en una ruta Linux, p. ej. `~/work/nana`).
+> **Notas de uso WSL:**
+> - `GHIDRA_INSTALL_DIR=/opt/ghidra` está persistido en `~/.config/rea/rea.json`.
+> - Ghidra 12.2 requiere JDK 25; el `java` por defecto del sistema ya es 25.0.5.1.
+> - El ELF de PS2 no tiene section headers; Rizin lo detecta como `mips` 64-bit y
+>   emite avisos de strtab. Para Rizin, fijar arquitectura explícitamente
+>   (`-e asm.arch=mips -e asm.bits=32`) o usar Ghidra/EE Reloaded como referencia.
+> - REA se usa como CLI dentro de WSL; no se registró su MCP/skill en el OpenCode
+>   de Windows (`rea doctor` marca como informativos los proveedores no instalados
+>   Hopper/IDA/JADX/Kuna y el registro de cliente).
+> - REA en Windows usa el proveedor experimental de Ghidra (solo lectura) o WSL2. La configuración recomendada es ejecutar REA, Ghidra y Rizin **dentro de WSL2** con rutas Linux, y montar la carpeta del proyecto en `/mnt/c/Work/NanaPort` (y el dump local en una ruta Linux, p. ej. `~/work/nana`).
 
-### 0.4 Configuración inicial de REA
+### 0.4 Configuración inicial de REA (realizada en WSL2, 2026-12-20)
 ```bash
 # En WSL2, desde un directorio de confianza fuera del proyecto
-npx rea-agents@latest setup
-# Seleccionar agente (Claude Code, Cursor, etc.)
-# Aprobar instalación de Hopper (opcional) o confirmar Ghidra
-# Reiniciar el agente
-# Verificar:
-npx rea-agents@latest doctor --provider ghidra
+npx rea-agents@latest setup          # alternativa interactiva; aquí se instaló con npm -g y se configuró por CLI
+rea config --set GHIDRA_INSTALL_DIR=/opt/ghidra
+rea doctor --provider ghidra         # healthy: true; ghidra 12.2 + JDK 25.0.5.1 detectados
+/opt/ghidra/support/analyzeHeadless /tmp/ghproj NanaProbe \
+  -import /mnt/c/Work/NanaPort/extracted/SLPM_659.14 -noanalysis -deleteProject
+# → "Using Language/Compiler: r5900:LE:32:default:default"
 ```
 
 ### 0.5 Verificación de la ISO
@@ -686,7 +695,7 @@ jobs:
 
 1. [x] Crear repositorio `nana-pc` con estructura de §0.2 y `.gitignore` (2026-12-19; remote GitHub `ReyXD-cu/NanaPort` ya conectado).
 2. [x] Instalar herramientas en Windows y WSL2 (§0.3) — 2026-12-19: VS Professional 2026 18.2 (MSVC 19.50.35723), CMake 4.1.1, Ninja 1.12.1, Windows SDK 10.0.26100.0, Vulkan SDK 1.4.370.0, Python 3.13.17, 7-Zip 26.06, OpenJDK 21, Node.js 26.13.1; WSL2 con Ubuntu 26.04.1 LTS. Pendientes en WSL: Node, REA, Ghidra, Rizin.
-3. [ ] Configurar REA + Ghidra + Emotion Engine Reloaded en WSL2 (§0.4).
+3. [x] Configurar REA + Ghidra + Emotion Engine Reloaded en WSL2 (§0.4) — 2026-12-20: Node 22.24.0, REA 7.2.0, OpenJDK 25.0.5.1, Ghidra 12.2, EE Reloaded v2.1.39, Rizin 0.9.1 + rz-ghidra 0.9.0, venv `/opt/nanaport-venv` (capstone, lief, pyelftools); provider `ghidra` sano y ELF importado como `r5900:LE:32:default`.
 4. [x] Verificar hash de la ISO (§0.5) — confirmado 2026-12-19: `4491920966F6CC5412AB5E58D01E4BA7EABB1FC4E677C7D58254D3FAE8120419`.
 5. [x] Clonar submódulos (§0.6) — 2026-12-19: `PS2Recomp@a25c97a`, `ps2kit@f88f20d`, `PS2-NANA-decomp@cc61eb5`, `ghidra-emotionengine-reloaded@4c787f8`; los 4 públicos, activos y con licencia verificada (ver `third_party/README.md`).
 6. [x] Extraer ELF + overlays + NKP de muestra (§1.2) — 2026-12-19/20: `extracted/` con `SLPM_659.14`, los 7 `OVL/*.BIN` y 18 NKP (incluidos anidados); catálogo completo de `STORY/ALLSC.NKP` (1092 paquetes) en `out/allsc_catalog.json`.
