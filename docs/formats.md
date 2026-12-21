@@ -1,6 +1,6 @@
 # Formatos verificados de Nana (PS2)
 
-Evidencia obtenida el 2026-12-19/20 sobre la copia local de `Nana.iso`
+Evidencia obtenida el 2026-12-19/21 sobre la copia local de `Nana.iso`
 (SHA-256 `4491920966F6CC5412AB5E58D01E4BA7EABB1FC4E677C7D58254D3FAE8120419`).
 Solo se documentan estructuras, tamaños y recuentos; **ningún asset del juego
 se versiona**. Los enteros son little-endian salvo indicación expresa (`BE`).
@@ -18,6 +18,7 @@ Este documento prevalece sobre notas genéricas de referencia cuando difieren.
 | `tools/parse_cg.py` | Decodificar/parsear scripts `.cg` y separar controles de texto |
 | `tools/translate_extract.py` | Extraer los diálogos de `STORY/ALLSC.NKP` a JSON/JSONL con informe |
 | `tools/translate_export.py` | Exportar el workspace a CSV o PO gettext editables |
+| `tools/extract_ui_strings.py` | Extraer cadenas UI/menú CP932 del ELF y overlays con referencias y clústeres |
 
 Los datos extraídos y los informes JSON van a directorios ignorados (`out/`,
 `extracted/`, `work/`). Las pruebas usan exclusivamente datos sintéticos.
@@ -72,7 +73,11 @@ Cabecera de 0x40 bytes:
 
 Invariantes: `file_size == 0x40 + text_size + data_size`; el archivo completo
 (cabecera incluida) se carga en `load`, `.text` empieza en `load + 0x40` y
-`.bss` ocupa `load + 0x40 + text + data` durante `bss_size` bytes.
+`.bss` ocupa `load + 0x40 + text + data` durante `bss_size` bytes. Por tanto,
+un byte en el offset de archivo `off` tiene dirección virtual `load + off`;
+confirmado con referencias absolutas del código (`lui`/`addiu`) a cadenas de
+`MYROOMR` (offset `0x6AC0` → VA `0x00B862C0`), `SHOP2R` (`0x3D30` →
+`0x00B83530`) y `JOBFND2R` (`0x26A0` → `0x00B81EA0`).
 
 | Archivo | # | `.text` | `.data` | `.bss` | `memsz` |
 |---|---:|---:|---:|---:|---:|
@@ -239,15 +244,86 @@ Cada registro del esquema 1 contiene `id`, `source_file`, `line_no`,
 `extract_report.json` añade recuentos por orden/rol/segmento/control,
 hablantes, validación de la FAT y errores.
 
-## 7. Pendientes de ingeniería inversa
+## 7. Cadenas UI hardcodeadas (CP932 en ELF y overlays)
+
+Aparte de los `.cg`, parte de la interfaz (nombres de personajes, teléfono y
+mail, ajustes, consejos, objetos/ropa, descripciones de barrios y avisos de
+tienda) está como cadenas C terminadas en NUL, codificadas en CP932, dentro de
+`.rodata` del ELF y de la zona de datos de los overlays, sin una tabla central
+de recursos.
+
+`tools/extract_ui_strings.py` las localiza y clasifica:
+
+- Recorre los rangos cargados (`PT_LOAD` con `filesz > 0` del ELF32 o el
+  archivo completo de un overlay `MWo3`, donde `VA = load + offset`).
+- Parte por NUL, decodifica cada trozo en CP932 estricto y aplica una lista de
+  caracteres permitidos más una heurística de texto japonés (descarta ASCII
+  puro, kanji corto sin kana y ruido binario).
+- Busca referencias de 4 bytes little-endian alineadas a 4 que apunten a la VA
+  de cada candidata (tablas de punteros).
+- Agrupa candidatas separadas por un hueco `<= 0x100` y marca como fuertes los
+  clústeres con `>= 3` candidatas y media `>= 4` caracteres o alguna referencia.
+  Por defecto solo exporta los clústeres fuertes; `--all` exporta todo.
+- Salidas `json`, `jsonl`, `csv` y `tsv` (UTF-8 sin BOM, LF, escritura atómica
+  con `--out`); código `0` si termina bien y `2` ante error fatal.
+
+```bash
+python tools/extract_ui_strings.py extracted/SLPM_659.14 \
+  --out out/ui_strings/elf_ui.json
+# En PowerShell los comodines no se expanden para ejecutables nativos:
+$files = Get-ChildItem extracted\OVL\*.BIN | ForEach-Object FullName
+python tools/extract_ui_strings.py @files --format tsv --out out/ui_strings/ovl_ui.tsv
+python tools/extract_ui_strings.py extracted/OVL/MYROOMR.BIN --all
+```
+
+Resultado sobre la copia local (2026-12-21):
+
+| Fuente | Candidatas | Con referencias | Clústeres / fuertes | Exportadas por defecto |
+|---|---:|---:|---:|---:|
+| `SLPM_659.14` (`PT_LOAD` `0x180` → VA `0x00100000`, `0x4A3680` B) | 612 | 466 | 33 / 13 | 578 |
+| 7 overlays `OVL/*.BIN` | 52 | 0 | 20 / 1 | 20 |
+
+Clústeres fuertes creíbles del ELF (los otros 2 son falsos positivos del
+código en `0x0013F25E..0x0013F3E6` y `0x001BD246..0x001BD2AA`):
+
+| Rango VA | Nº | Media chars | Refs | Contenido observado |
+|---|---:|---:|---:|---|
+| `0x0030B508..0x0030B550` | 10 | 2.30 | 10 | Tabla de nombres (`なな`, `ナナ`, ...) |
+| `0x0030CD08..0x0030CD50` | 9 | 2.33 | 9 | Segunda tabla de nombres |
+| `0x0034CC58..0x0034CCB0` | 7 | 4.14 | 0 | Personajes secundarios (`ハチ`, `ヤスさん`, ...) |
+| `0x0034CE70..0x0034CF78` | 10 | 9.90 | 0 | Líneas de conversación |
+| `0x0034D0A0..0x0034D3D0` | 19 | 17.68 | 0 | Mensajes de teléfono/mail (`①ｎ`, ...) |
+| `0x0034D550..0x0034D908` | 29 | 8.66 | 0 | Ajustes (`振動`, `ＯＮ`/`ＯＦＦ`, ...) |
+| `0x00350640..0x00351350` | 171 | 5.55 | 151 | Fechas, eventos y diálogo |
+| `0x0035F668..0x00362690` | 283 | 17.39 | 283 | Objetos, ropa y tienda |
+| `0x0039B270..0x0039B320` | 5 | 21.20 | 0 | Consejos/ayuda |
+| `0x003A1CE0..0x003A1DF8` | 10 | 6.60 | 0 | Finanzas (`本日の収入`, `本日の支出`, ...) |
+| `0x003A9880..0x003A9A08` | 13 | 11.00 | 12 | Descripciones de barrios/ciudades |
+
+En los overlays, las tablas de punteros se relocalizan al cargar y el escáner
+de datos no encuentra referencias de 4 bytes; aun así se confirmaron con
+instrucciones `lui`/`addiu` del código:
+
+- `MYROOMR.BIN`: 30 candidatas; un clúster fuerte en
+  `0x00B862C0..0x00B86790` con 20 textos (consejos, botones `【×ボタン】`, ...).
+- `JOBFND2R.BIN`: `職探しを終了しますか？` en `0x00B81EA0` (1 candidata).
+- `SHOP2R.BIN`: `あ、もうこんな時間だ……` (`0x00B83530`) y
+  `あ、もうこんな時間だ……　帰ろう……` (`0x00B83550`).
+- `CLOTHE2R.BIN`, `ENDINGR.BIN`, `STATUSR.BIN` y `WORKINGR.BIN`: sin textos
+  UI; las demás candidatas (4, 4 y 11) son ruido binario. Las cadenas reales
+  de `JOBFND2R`/`SHOP2R` requieren `--all` porque son clústeres de 1–2.
+
+## 8. Pendientes de ingeniería inversa
 
 - Contenido interno de `.nkf` (`NF2\x1A`), `.nkt` (`NKT\x1A`), `.tmf` y blobs
-  de metadatos `.txt`/`.bin`.
-- Semántica de runtime de `②`, `③`, `①Ｓx` y de las órdenes de diálogo
-  (`MSGN`, `MSGD`, `EVTSELMSGN`, etc.) en las funciones de render del ELF.
+  de metadatos `.txt`/`.bin` (cabeceras y secciones parecen gráficos/paletas;
+  confirmar decodificación).
+- Semántica de runtime de `②`, `③`, `④`, `①ｚ`, `①Ｓx` y de las órdenes de
+  diálogo (`MSGN`, `MSGD`, `EVTSELMSGN`, etc.) en las funciones de render del
+  ELF; localizar qué rutinas consumen las tablas de cadenas UI del §7.
 - Decodificador ADPCM para `.RWS`/VAG y reproductor PSS/MPEG-2.
 - Identificación del hueco de overlay `memsz 0x00F00100` sin correspondencia
   en `OVL/`.
 - Símbolos/funciones: el mapa local de 2 348 funciones (generado en
   `out/functions.csv` a partir de la referencia Rizin de `PS2-NANA-decomp`)
-  debe confirmarse con Ghidra/REA cuando termine la configuración de WSL2.
+  debe confirmarse con Ghidra/REA (WSL2 ya configurado, 2026-12-20).

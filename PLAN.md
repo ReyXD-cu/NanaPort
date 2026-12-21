@@ -252,13 +252,23 @@ find ~/work/nana_extracted/allsc_out -name "*.cg" -exec file {} \;
 head -c 500 ~/work/nana_extracted/allsc_out/evt_001.cg | iconv -f SHIFT-JIS -t UTF-8
 ```
 
-#### 1.5.2 Diálogos y menús (`.nkf`, `.nkt`)
+#### 1.5.2 Cadenas UI hardcodeadas y recursos `.nkf`/`.nkt`
 ```bash
-# Buscar en strings del ELF y NKP
-strings -n 4 SLPM_659.14 | grep -iE '\.(nkf|nkt)$' | sort -u
-# Extraer NKF/NKT de paquetes pequeños (UI_WIN.NKP, SELECT2.NKP, etc.)
-python3 tools/parse_nkp.py UI_WIN.NKP 0 --extract ~/work/nana_extracted/ui_out
+# Extraer cadenas CP932 del ELF y los overlays (implementado 2026-12-21)
+python tools/extract_ui_strings.py extracted/SLPM_659.14 --out out/ui_strings/elf_ui.json
+$files = Get-ChildItem extracted\OVL\*.BIN | ForEach-Object FullName
+python tools/extract_ui_strings.py @files --all --out out/ui_strings/ovl_ui.json
+# Los .nkf/.nkt son gráficos (NKT\x1A / NF2\x1A), no texto; ver docs/formats.md §4 y §7
 ```
+- Los textos de menús, ayuda, objetos y tienda son cadenas C CP932 en
+  `.rodata` del ELF y en la zona de datos de los overlays; los `.nkf`/`.nkt`
+  contienen gráficos/paletas.
+- `tools/extract_ui_strings.py` recorre rangos cargados, filtra CP932, busca
+  referencias de punteros LE32 y agrupa clústeres; salidas JSON/JSONL/CSV/TSV.
+- Resultado real: ELF 612 candidatas (466 referenciadas, 33 clústeres, 13
+  fuertes, 578 exportadas); 7 overlays 52 candidatas (1 clúster fuerte en
+  `MYROOMR`, 20 textos; `JOBFND2R`/`SHOP2R` con `--all`).
+- Detalle, rangos y ejemplos en [`docs/formats.md`](docs/formats.md) §7.
 
 #### 1.5.3 Formato `.cg` (verificado)
 - Texto plano CP932 (Shift-JIS), CRLF, una orden por línea, etiquetas `@...`
@@ -707,6 +717,7 @@ jobs:
 9. [x] Probar extracción de un `.cg` y visualizar Shift-JIS → UTF-8 — validados los 1092 scripts (441 696 líneas, 148 241 cadenas, 0 errores de parseo/CP932).
 10. [x] Definir formato JSON de línea de diálogo y escribir `translate_extract.py` esqueleto — esquema 1 e implementación completa: 148 241 registros, 1092 scripts, validación FAT ↔ ALLSC sin discrepancias y `extract_report.json` (0 errores).
 11. [x] Implementar exportación editable del workspace — `tools/translate_export.py` (CSV/PO gettext, filtros por capítulo/rol, salida atómica UTF-8/LF) con 10 tests; `translation/workspace/README.md` reconciliado con el esquema 1.
+12. [x] Implementar extracción de cadenas UI CP932 — `tools/extract_ui_strings.py` (ELF + overlays MWo3, punteros LE32, clústeres, JSON/JSONL/CSV/TSV) con 14 tests; ELF 612 candidatas (578 fuertes exportadas) y 7 overlays 52 candidatas; documentado en `docs/formats.md` §7.
 
 ### Decisiones confirmadas 2026-12-19
 

@@ -21,6 +21,7 @@ necesitan la ISO.
 | `parse_cg.py` | Parsear y validar scripts narrativos `.cg` (CP932), separando texto y códigos de control. |
 | `translate_extract.py` | Extraer los diálogos de `STORY/ALLSC.NKP` a JSON/JSONL con acceso aleatorio a la ISO, validando la FAT del ELF contra el contenedor. |
 | `translate_export.py` | Exportar el workspace (esquema 1) a CSV o PO gettext editables, con filtros por capítulo/rol y escritura atómica. |
+| `extract_ui_strings.py` | Extraer cadenas UI CP932 del ELF o de overlays MWo3 (filtros de texto, referencias LE32, clústeres) a JSON/JSONL/CSV/TSV. |
 
 ### Previstos (aún no implementados)
 
@@ -57,6 +58,11 @@ python tools/parse_cg.py <ruta>/evt_001.cg --summary
 python tools/translate_extract.py --iso Nana.iso --out translation/workspace --format jsonl
 python tools/translate_export.py --workspace translation/workspace --format csv
 python tools/translate_export.py --workspace translation/workspace --format po
+
+# Cadenas UI hardcodeadas (ELF y overlays)
+python tools/extract_ui_strings.py extracted/SLPM_659.14 --out out/ui_strings/elf_ui.json
+$files = Get-ChildItem extracted\OVL\*.BIN | ForEach-Object FullName
+python tools/extract_ui_strings.py @files --all --format tsv --out out/ui_strings/ovl_ui.tsv
 ```
 
 > En PowerShell 5.1 los comodines (`*.cg`, `*.BIN`) no se expanden al pasarlos
