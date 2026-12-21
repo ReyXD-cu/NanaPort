@@ -251,46 +251,57 @@ strings -n 4 SLPM_659.14 | grep -iE '\.(nkf|nkt)$' | sort -u
 python3 tools/parse_nkp.py UI_WIN.NKP 0 --extract ~/work/nana_extracted/ui_out
 ```
 
-#### 1.5.3 Formato `.cg` (hipótesis inicial)
-- Texto plano Shift-JIS con códigos de control (color, velocidad, salto, voz ID, choices).
-- Estructura por líneas/dialogos con IDs de voz referenciando `RWAV/V###.RWS`.
+#### 1.5.3 Formato `.cg` (verificado)
+- Texto plano CP932 (Shift-JIS), CRLF, una orden por línea, etiquetas `@...`
+  y padding NUL hasta el span del paquete.
+- Órdenes con texto: `MSGN`, `MSG`, `MSGD`, `TELSELMSGN` y `EVTSELMSGN`.
+- Controles: `①ｎ` = salto de línea, `①Ｓ1..3` = ranuras de sustitución,
+  `②`/`③` = marcadores de runtime aún sin semántica confirmada.
+- Detalle completo y validación de los 1092 scripts en
+  [`docs/formats.md`](docs/formats.md) §6.
 
 ### 1.6 Pipeline de traducción (herramientas Python)
 
-**Estructura de datos por línea:**
+**Estructura de datos por registro (esquema 1 de `translate_extract.py`):**
 ```json
 {
-  "id": "evt_001_0042",
+  "id": "evt_001:42:1",
   "source_file": "evt_001.cg",
-  "offset": 0x1A3C,
-  "japanese": "「ねえ、知ってる？\nこの街で一番高いビルの屋上から……",
-  "context": "Nana Osaki, rooftop scene, night",
-  "character": "NANA_O",
-  "voice_id": 1324,
-  "control_codes": ["WAIT_INPUT", "NEWLINE"],
+  "line_no": 42,
+  "offset": 26624,
+  "command": "MSGN",
+  "role": "dialogue",
+  "string_index": 1,
+  "speaker_ref": "なな",
+  "japanese": "「ねえ、知ってる？①ｎこの街で一番高いビル…",
+  "segments": [
+    {"kind": "text", "text": "「ねえ、知ってる？"},
+    {"kind": "line_break", "text": "①ｎ"},
+    {"kind": "text", "text": "この街で一番高いビル…"}
+  ],
+  "control_codes": ["①ｎ"],
   "spanish": "",
-  "status": "pending",          // pending | translated | reviewed | approved
+  "status": "pending",
   "translator_notes": "",
   "reviewer_notes": ""
 }
 ```
 
+- `role`: `speaker`, `dialogue`, `option`, `message` o `text`.
+- `speaker_ref`: etiqueta japonesa del hablante de la misma orden (solo en
+  registros que no son `speaker`).
+- `segments`/`control_codes`: partición del texto y controles reconocidos.
+- `status`: `pending | translated | reviewed | approved`.
+
 **Operaciones CLI:**
 ```bash
-# 1. Extraer todo a workspace/
-python3 tools/translate_extract.py --iso /mnt/c/Work/Nana-port/Nana.iso \
-  --out translation/workspace --format json
+# 1. Extraer todo a workspace/ (implementado)
+python tools/translate_extract.py --iso Nana.iso \
+  --out translation/workspace --format jsonl
 
-# 2. Exportar a formato editable (CSV/PO/JSONL)
-python3 tools/translate_export.py --in translation/workspace --out translation/workspace/dialogues.csv
-
-# 3. (Humano) Editar translation/workspace/dialogues.csv en LibreOffice / VS Code / poedit
-
-# 4. Reinsertar y verificar checksum / round-trip
-python3 tools/translate_insert.py --in translation/workspace --iso-src /mnt/c/Work/Nana-port/Nana.iso \
-  --iso-dst ~/work/nana_patched.iso --verify
-
-# 5. Probar en Play! / PCSX2
+# 2. Exportar a formato editable (previsto: translate_export.py)
+# 3. (Humano) Editar el CSV/JSONL en LibreOffice / VS Code / poedit
+# 4. Reinsertar y verificar round-trip (previsto: translate_insert.py)
 ```
 
 **Glosario y memoria de traducción:**
@@ -678,11 +689,11 @@ jobs:
 3. [ ] Configurar REA + Ghidra + Emotion Engine Reloaded en WSL2 (§0.4).
 4. [x] Verificar hash de la ISO (§0.5) — confirmado 2026-12-19: `4491920966F6CC5412AB5E58D01E4BA7EABB1FC4E677C7D58254D3FAE8120419`.
 5. [x] Clonar submódulos (§0.6) — 2026-12-19: `PS2Recomp@a25c97a`, `ps2kit@f88f20d`, `PS2-NANA-decomp@cc61eb5`, `ghidra-emotionengine-reloaded@4c787f8`; los 4 públicos, activos y con licencia verificada (ver `third_party/README.md`).
-6. [ ] Extraer ELF + 2–3 overlays + 2 NKP de muestra (§1.2).
-7. [ ] Ejecutar análisis ELF básico (§1.3) y volcar función map a CSV.
-8. [ ] Escribir `tools/parse_nkp.py` y `tools/parse_mwo3.py` basados en docs de PS2-NANA-decomp.
-9. [ ] Probar extracción de un `.cg` y visualizar Shift-JIS → UTF-8.
-10. [ ] Definir formato JSON de línea de diálogo y escribir `translate_extract.py` esqueleto.
+6. [x] Extraer ELF + overlays + NKP de muestra (§1.2) — 2026-12-19/20: `extracted/` con `SLPM_659.14`, los 7 `OVL/*.BIN` y 18 NKP (incluidos anidados); catálogo completo de `STORY/ALLSC.NKP` (1092 paquetes) en `out/allsc_catalog.json`.
+7. [x] Ejecutar análisis ELF básico (§1.3) y volcar función map a CSV — `tools/elf_analyze.py` + `tools/functions_csv.py` → `out/functions.csv` (2348 funciones de `PS2-NANA-decomp`).
+8. [x] Escribir `tools/parse_nkp.py` y `tools/parse_mwo3.py` basados en docs de PS2-NANA-decomp — más `parse_cg.py` e `iso_explore.py`; formatos verificados y documentados en `docs/formats.md`.
+9. [x] Probar extracción de un `.cg` y visualizar Shift-JIS → UTF-8 — validados los 1092 scripts (441 696 líneas, 148 241 cadenas, 0 errores de parseo/CP932).
+10. [x] Definir formato JSON de línea de diálogo y escribir `translate_extract.py` esqueleto — esquema 1 e implementación completa: 148 241 registros, 1092 scripts, validación FAT ↔ ALLSC sin discrepancias y `extract_report.json` (0 errores).
 
 ### Decisiones confirmadas 2026-12-19
 
@@ -705,4 +716,4 @@ jobs:
 
 ---
 
-*Documento vivo. Actualizar con cada hito completado y decisión nueva. Última revisión: 2026-12-19.*
+*Documento vivo. Actualizar con cada hito completado y decisión nueva. Última revisión: 2026-12-20.*
