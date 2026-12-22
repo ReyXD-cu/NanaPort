@@ -326,7 +326,10 @@ python tools/translate_export.py --workspace translation/workspace \
 # 4. Medir cobertura y aplicar gates (implementado)
 python tools/translate_coverage.py --workspace translation/workspace \
   --csv out/coverage.csv --min-coverage 50
-# 5. Compilar y validar el catálogo UTF-8 del runtime (implementado)
+# 5. Detectar desbordes de texto con la fuente elegida (implementado)
+python tools/translate_check_overflow.py --workspace translation/workspace \
+  --font assets/fonts/noto_sans_jp_regular.ttf --max-width 580
+# 6. Compilar y validar el catálogo UTF-8 del runtime (implementado)
 python tools/translate_insert.py --workspace translation/workspace
 python tools/translate_insert.py --workspace translation/workspace \
   --check --strict --require-complete
@@ -339,6 +342,16 @@ gates `--require-complete` y `--min-coverage N` (0–100): si fallan, escribe
 igual el informe y sale con código 1. Por defecto escribe
 `<workspace>/coverage_report.json`; `--csv ARCHIVO` añade el desglose por
 capítulo.
+
+`translate_check_overflow.py` exige `--font` (TTF/OTF; p. ej. Noto Sans JP) y
+mide el ancho de cada línea de `spanish` con los avances de glifo (`cmap`
+formatos 4/12, sin kerning ni ligaduras): `\n` y `①ｎ` separan líneas, `\t`
+equivale a 4 espacios, las ranuras `①Ｓn` suman `--slot-width` (0 por defecto)
+y los marcadores `②`/`③` no suman ancho. Informa `line_overflow`,
+`too_many_lines` (`--max-lines` opcional), `missing_glyphs` e
+`invalid_control`; escribe `<workspace>/overflow_report.json` (o `--out`) y un
+CSV opcional (`--csv`). `--font-size` (24) y `--max-width` (580) son
+provisionales hasta medir el cuadro de diálogo real.
 
 `translate_insert.py` es la «inserción» de ADR-004: **no** escribe CP932 en
 la ISO (imposible para `á é í ó ú ü ñ ¿ ¡`), sino un catálogo JSON UTF-8
