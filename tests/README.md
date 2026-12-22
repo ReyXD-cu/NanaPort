@@ -2,7 +2,7 @@
 
 ## Estado actual
 
-- **Herramientas Python (Fase 1):** 179 tests unitarios en `tests/tools/`,
+- **Herramientas Python (Fase 1):** 241 tests unitarios en `tests/tools/`,
   todos pasando con fixtures sintéticos (sin ISO ni assets del juego).
 - **Runtime C++ (Fases 2–3):** pendiente; se añadirá `tests/unit/` con
   GoogleTest/CTest cuando existan los primeros módulos del runtime.
@@ -24,6 +24,7 @@ tests/
 │   ├── test_translate_export.py
 │   ├── test_translate_insert.py
 │   ├── test_translate_coverage.py
+│   ├── test_translate_check_overflow.py
 │   └── test_extract_ui_strings.py
 ├── unit/                      # (previsto) GoogleTest del runtime C++
 ├── difftest/                  # (previsto) checkpoints de trazas
@@ -31,15 +32,19 @@ tests/
 ```
 
 `builders.py` genera en memoria: paquetes NKP (planos, anidados y FAT),
-contenedores NKT/NF2, VAG, ELF32 con `PT_LOAD`, overlays MWo3 e imágenes ISO
-9660 en 2048 y 2352 bytes por sector. `test_translate_extract.py` monta una
+contenedores NKT/NF2, VAG, ELF32 con `PT_LOAD`, overlays MWo3, imágenes ISO
+9660 en 2048 y 2352 bytes por sector y fuentes TTF/OTF sintéticas (métricas
+horizontales, `cmap` formatos 4 y 12). `test_translate_extract.py` monta una
 ISO sintética completa (ELF con FAT embebida + `STORY/ALLSC.NKP` con scripts
 `.cg`) para probar la extracción de extremo a extremo, incluidos los errores
 fatales y no fatales. `test_translate_insert.py` cubre la compilación del
 catálogo UTF-8 (ADR-004): segmentos canónicos, ranuras/marcadores, estados,
 hablantes, escritura atómica y CLI. `test_translate_coverage.py` cubre
 recuentos por capítulo/rol/estado/hablante, conflictos, gates, CSV e informe
-atómico.
+atómico. `test_translate_check_overflow.py` cubre el lector de métricas
+TTF/OTF (incluidas fuentes malformadas), separación de líneas, límite exacto
+de ancho, desbordes, máximo de líneas, glifos faltantes, ranuras/marcadores,
+controles inválidos, informe/CSV atómicos, colisiones de rutas y CLI.
 
 ## Ejecutar
 

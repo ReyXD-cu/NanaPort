@@ -606,8 +606,11 @@ python3 tools/translate_coverage.py --workspace translation/workspace
 python3 tools/translate_coverage.py --workspace translation/workspace \
   --csv out/coverage.csv --min-coverage 100 --require-complete
 
-# Detectar overflows (ancho en píxeles vs. cuadro de diálogo)
+# Detectar overflows (implementado; métricas TTF/OTF, informe JSON + CSV opcional)
 python3 tools/translate_check_overflow.py --workspace translation/workspace --font assets/fonts/noto_sans_jp_regular.ttf --max-width 580
+python3 tools/translate_check_overflow.py --workspace translation/workspace \
+  --font assets/fonts/noto_sans_jp_regular.ttf --font-size 24 --max-width 580 \
+  --max-lines 3 --csv out/overflow.csv
 
 # Compilar y validar el catálogo de traducción para el runtime (ADR-004)
 python3 tools/translate_insert.py --workspace translation/workspace
@@ -746,6 +749,7 @@ jobs:
 12. [x] Implementar extracción de cadenas UI CP932 — `tools/extract_ui_strings.py` (ELF + overlays MWo3, punteros LE32, clústeres, JSON/JSONL/CSV/TSV) con 14 tests; ELF 612 candidatas (578 fuertes exportadas) y 7 overlays 52 candidatas; documentado en `docs/formats.md` §7.
 13. [x] Implementar el compilador/validador del catálogo de traducción (ADR-004) — `tools/translate_insert.py`: esquema 1, controles/ranuras/marcadores, consistencia de hablantes, `--check/--strict/--require-complete`, catálogo UTF-8 `es.json` + `insert_report.json`; 20 tests (159 en total); validado sobre los 148 241 registros reales (2,0 s, 0 errores). La ISO no se modifica.
 14. [x] Implementar el informe de cobertura de traducción — `tools/translate_coverage.py`: recuentos por capítulo/rol/estado/comando/hablante, conflictos de estado, gates `--require-complete`/`--min-coverage`, informe JSON atómico + CSV por capítulo; 20 tests (179 en total); validado sobre 148 241 registros / 1 092 capítulos / 61 hablantes (2,3 s).
+15. [x] Implementar la detección de desbordes de texto — `tools/translate_check_overflow.py`: métricas horizontales TTF/OTF con biblioteca estándar (`head`, `hhea`, `maxp`, `hmtx`, `cmap` 4/12; sin kerning/ligaduras), líneas por `\n`/`①ｎ`, tabulador = 4 espacios, ranuras/marcadores, glifos faltantes y controles inválidos; informe JSON atómico + CSV opcional; 62 tests (241 en total); validado sobre 148 241 registros reales (0 traducidos) y una muestra local traducida (100 registros, 100 `line_overflow` con Arial 24 px / 580 px; Noto Sans JP aún no está descargada).
 
 ### Decisiones confirmadas 2026-12-19
 
@@ -768,4 +772,4 @@ jobs:
 
 ---
 
-*Documento vivo. Actualizar con cada hito completado y decisión nueva. Última revisión: 2026-12-20.*
+*Documento vivo. Actualizar con cada hito completado y decisión nueva. Última revisión: 2026-12-22.*

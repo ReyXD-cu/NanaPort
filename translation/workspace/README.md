@@ -17,6 +17,7 @@ translation/workspace/
 ├── dialogues.csv           # export CSV de translate_export.py (ignorado)
 ├── dialogues.po            # export gettext PO de translate_export.py (ignorado)
 ├── coverage_report.json    # informe de translate_coverage.py (ignorado)
+├── overflow_report.json    # informe de translate_check_overflow.py (ignorado)
 ├── es.json                 # catálogo de traducción para el runtime (ignorado)
 └── insert_report.json      # informe de translate_insert.py (ignorado)
 ```
@@ -134,6 +135,38 @@ python tools/translate_coverage.py --workspace translation/workspace \
   --require-complete
 ```
 
+## Desbordes de texto (`translate_check_overflow.py`)
+
+`translate_check_overflow.py` lee el mismo workspace (esquema 1) y mide el
+ancho en píxeles de `spanish` con las métricas horizontales de una fuente
+TTF/OTF (`--font` obligatoria; p. ej. `assets/fonts/noto_sans_jp_regular.ttf`,
+que debe descargarse aparte). Escribe el informe de forma atómica en
+`overflow_report.json` (o `--out ARCHIVO`); `--csv ARCHIVO` añade una fila por
+registro con incidencias en CSV UTF-8/LF. La entrada nunca se modifica.
+
+- `\n` y `①ｎ` separan líneas; `\t` equivale a 4 espacios; cada ranura
+  `①Ｓn` suma `--slot-width` píxeles (0 por defecto); `②`/`③` no suman ancho.
+- Cada carácter usa el avance de su glifo escalado por
+  `font_size / unitsPerEm`, sin kerning ni ligaduras. Si falta el glifo se
+  usa `.notdef` y se informa `missing_glyphs`.
+- Motivos: `line_overflow` (ancho de línea > `--max-width`),
+  `too_many_lines` (líneas > `--max-lines`), `missing_glyphs` e
+  `invalid_control` (controles C0 salvo `\n`/`\t`, DEL, C1 o surrogates).
+- Los registros con `spanish.strip()` vacío se omiten. `--font-size` (24),
+  `--max-width` (580), `--max-lines` (opcional) y `--slot-width` (0) son
+  configurables; los valores por defecto son provisionales hasta medir el
+  cuadro de diálogo real en Fase 2/3.
+- Códigos: `0` sin incidencias, `1` con incidencias (informe y CSV escritos),
+  `2` error fatal de entrada/fuente/argumentos (sin informe).
+
+```bash
+python tools/translate_check_overflow.py --workspace translation/workspace \
+  --font assets/fonts/noto_sans_jp_regular.ttf --max-width 580
+python tools/translate_check_overflow.py --workspace translation/workspace \
+  --font assets/fonts/noto_sans_jp_regular.ttf --max-lines 3 \
+  --csv out/overflow.csv
+```
+
 ## Flujo de trabajo
 
 1. **Extracción:** `translate_extract.py` → `dialogues.jsonl` +
@@ -144,9 +177,12 @@ python tools/translate_coverage.py --workspace translation/workspace \
    (capítulo, hablante, controles de texto).
 4. **Cobertura:** `translate_coverage.py` (implementado) informa cobertura por
    capítulo, rol, estado, comando y hablante, con gates opcionales.
-5. **Compilación/validación:** `translate_insert.py` (implementado) valida el
+5. **Desbordes:** `translate_check_overflow.py` (implementado) mide el ancho
+   de las líneas traducidas con la fuente elegida y marca posibles desbordes,
+   exceso de líneas, glifos faltantes y controles inválidos.
+6. **Compilación/validación:** `translate_insert.py` (implementado) valida el
    esquema y compila el catálogo UTF-8 `es.json` que consume el runtime.
-6. **Runtime:** carga de `es.json` y hook de render UTF-8 (Fase 3).
+7. **Runtime:** carga de `es.json` y hook de render UTF-8 (Fase 3).
 
 ## Catálogo de inserción (`translate_insert.py`, ADR-004)
 

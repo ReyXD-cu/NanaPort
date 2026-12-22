@@ -23,6 +23,7 @@ necesitan la ISO.
 | `translate_export.py` | Exportar el workspace (esquema 1) a CSV o PO gettext editables, con filtros por capítulo/rol y escritura atómica. |
 | `translate_insert.py` | Validar el workspace y compilar el catálogo UTF-8 del runtime (`es.json`) + informe; sin modificar la ISO (ADR-004). |
 | `translate_coverage.py` | Calcular cobertura de traducción por capítulo, rol, estado y hablante, con gates `--require-complete`/`--min-coverage` e informe JSON + CSV opcional. |
+| `translate_check_overflow.py` | Medir anchos de línea de `spanish` con métricas TTF/OTF y detectar desbordes, exceso de líneas, glifos faltantes y controles inválidos; informe JSON + CSV opcional. |
 | `extract_ui_strings.py` | Extraer cadenas UI CP932 del ELF o de overlays MWo3 (filtros de texto, referencias LE32, clústeres) a JSON/JSONL/CSV/TSV. |
 
 ### Previstos (aún no implementados)
@@ -30,7 +31,6 @@ necesitan la ISO.
 | Script | Propósito |
 |---|---|
 | `parse_nkf_nkt.py` | Decodificar el contenido interno de `.nkf`/`.nkt` (menús, UI). |
-| `translate_check_overflow.py` | Detectar desbordes de texto según el ancho del cuadro de diálogo. |
 
 ## Uso típico (Fase 1)
 
@@ -69,6 +69,13 @@ python tools/translate_coverage.py --workspace translation/workspace
 python tools/translate_coverage.py --workspace translation/workspace \
   --csv out/coverage.csv --min-coverage 50
 python tools/translate_coverage.py --workspace translation/workspace --require-complete
+
+# Desbordes de texto (TTF/OTF; el informe y el CSV son ignorados por Git)
+python tools/translate_check_overflow.py --workspace translation/workspace \
+  --font assets/fonts/noto_sans_jp_regular.ttf --max-width 580
+python tools/translate_check_overflow.py --workspace translation/workspace \
+  --font assets/fonts/noto_sans_jp_regular.ttf --font-size 24 --max-width 580 \
+  --max-lines 3 --csv out/overflow.csv
 
 # Cadenas UI hardcodeadas (ELF y overlays)
 python tools/extract_ui_strings.py extracted/SLPM_659.14 --out out/ui_strings/elf_ui.json
@@ -155,15 +162,55 @@ añade el desglose por capítulo. `--require-complete` y `--min-coverage N`
 (0–100) son gates: si fallan, el informe se escribe igualmente y el código de
 salida es `1`.
 
+### Resultado real de `translate_check_overflow.py` (2026-12-22)
+
+Ejecutado sobre `out/workspace_extract/dialogues.json` (148 241 registros,
+todos `pending` con `spanish` vacío) usando `C:\Windows\Fonts\arial.ttf`
+(fuente de sistema, no versionada) y `--out out/overflow_report_empty_real.json`:
+
+| Métrica | Valor |
+|---|---:|
+| Registros cargados / medidos / omitidos | 148 241 / 0 / 148 241 |
+| Incidencias | 0 |
+| Tiempo | ~1,9 s |
+
+`--font` es obligatorio: Noto Sans JP aún no está descargada en
+`assets/fonts/` (ver `assets/fonts/README.md`), así que la validación con la
+fuente definitiva queda pendiente. Sobre una muestra local derivada del
+workspace real (`out/overflow_sample/dialogues.jsonl`, 400 registros, 100 con
+`spanish` traducido a textos largos o de dos líneas) con Arial a 24 px,
+`--max-width 580 --max-lines 2 --csv out/overflow_sample/issues.csv`: 100
+medidos, 100 con `line_overflow`, ancho máximo 3402,42 px, código de salida
+`1` y CSV con cabecera + 100 filas.
+
+`translate_check_overflow.py` mide con la biblioteca estándar las métricas
+horizontales de una fuente TTF/OTF (`head`, `hhea`, `maxp`, `hmtx`, `cmap`
+formatos 4 y 12; sin kerning, ligaduras ni variaciones; las colecciones
+`.ttc` no están soportadas). Cada línea se separa con `\n` o `①ｎ`; `\t`
+equivale a 4 espacios; cada ranura `①Ｓn` suma `--slot-width` píxeles (0 por
+defecto) y los marcadores `②`/`③` no suman ancho. Un carácter sin glifo se
+mide con `.notdef` y se informa en `missing_glyphs`; los controles C0 (salvo
+`\n`/`\t`), DEL, C1 y surrogates se informan como `invalid_control`; los
+registros con `spanish.strip()` vacío se omiten. Escribe
+`overflow_report.json` (o `--out ARCHIVO`) de forma atómica en UTF-8 sin
+BOM/LF y, con `--csv ARCHIVO`, una fila por registro con incidencias.
+`--font-size` (24), `--max-width` (580), `--max-lines` (opcional) y
+`--slot-width` (0) son configurables; los valores por defecto son
+provisionales hasta medir el cuadro de diálogo real en Fase 2/3. Códigos:
+`0` sin incidencias, `1` con incidencias (informe y CSV escritos), `2` error
+fatal de entrada/fuente/argumentos (sin informe).
+
 ## Códigos de salida
 
 - `0`: correcto.
-- `1`: inconsistencias detectadas (`--check`), gates de cobertura no superados
-  o errores de estructura/parseo; en `translate_extract.py` la salida de
-  diálogos **sí** se escribe y en `translate_coverage.py` el informe también.
+- `1`: inconsistencias detectadas (`--check`), gates de cobertura no superados,
+  incidencias de desborde o errores de estructura/parseo; en
+  `translate_extract.py` la salida de diálogos **sí** se escribe y en
+  `translate_coverage.py` y `translate_check_overflow.py` el informe (y CSV)
+  también.
 - `2`: error fatal (ISO/ELF/FAT/ALLSC, archivo ilegible o argumentos);
-  `translate_extract.py` no escribe salida y `translate_coverage.py` no escribe
-  informe.
+  `translate_extract.py` no escribe salida y `translate_coverage.py` y
+  `translate_check_overflow.py` no escriben informe.
 
 Los informes JSON/CSV se escriben en UTF-8 sin BOM y con finales de línea LF.
 
@@ -178,4 +225,5 @@ python -m pytest tests/tools
 ```
 
 Los fixtures se construyen con `tests/tools/builders.py` (NKP, NKT, NF2, VAG,
-ELF32, MWo3 e ISO sintéticos). Nunca se incluyen assets del juego.
+ELF32, MWo3, ISO sintética y fuentes TTF/OTF sintéticas). Nunca se incluyen
+assets del juego.

@@ -332,3 +332,141 @@ def build_iso(files: dict[str, bytes], *, raw_2352: bool = False) -> bytes:
         # Mode 2 Form 1: 24 bytes de cabecera + 2048 de datos + 4 EDC + 276 ECC.
         raw_parts.append(bytes(header) + sector + b"\x00" * 280)
     return b"".join(raw_parts)
+
+
+# ---------------------------------------------------------------------------
+# Fuente OpenType/TrueType sintética (solo tablas de métricas)
+# ---------------------------------------------------------------------------
+def build_ttf_font(
+    advances: dict[int, int],
+    *,
+    units_per_em: int = 1000,
+    notdef_advance: int = 500,
+    cmap_format: int = 4,
+    sfnt_version: bytes = b"\x00\x01\x00\x00",
+    num_hmetrics: int | None = None,
+    table_overrides: dict[bytes, bytes] | None = None,
+    drop_tables: set[bytes] | None = None,
+) -> bytes:
+    """TTF mínimo con head/hhea/maxp/hmtx/cmap para probar métricas.
+
+    ``advances`` asigna avance (en unidades de fuente) a cada codepoint
+    (``ord('a')``); el glifo 0 (`.notdef`) usa ``notdef_advance``. El resto de
+    glifos recibe IDs consecutivos desde 1 y ``hmtx`` se genera completo.
+    """
+    codepoints = sorted(advances)
+    if cmap_format not in (4, 12):
+        raise ValueError("cmap_format debe ser 4 o 12")
+    if cmap_format == 4 and any(cp > 0xFFFE for cp in codepoints):
+        raise ValueError("cmap formato 4 solo admite codepoints <= 0xFFFE")
+    glyph_of = {cp: index + 1 for index, cp in enumerate(codepoints)}
+    advance_list = [notdef_advance] + [advances[cp] for cp in codepoints]
+    num_glyphs = len(advance_list)
+    if not 1 <= num_glyphs <= 0xFFFF:
+        raise ValueError("demasiados glifos para la fuente sintética")
+
+    head = bytearray(54)
+    struct.pack_into(">II", head, 0, 0x00010000, 0x00010000)
+    struct.pack_into(">I", head, 12, 0x5F0F3CF5)
+    struct.pack_into(">H", head, 18, units_per_em)
+
+    hhea = bytearray(36)
+    struct.pack_into(">I", hhea, 0, 0x00010000)
+    n_metrics = num_glyphs if num_hmetrics is None else num_hmetrics
+    if not 1 <= n_metrics <= num_glyphs:
+        raise ValueError("num_hmetrics inválido para la fuente sintética")
+    struct.pack_into(">H", hhea, 34, n_metrics)
+
+    maxp = bytearray(32)
+    struct.pack_into(">I", maxp, 0, 0x00010000)
+    struct.pack_into(">H", maxp, 4, num_glyphs)
+
+    hmtx = bytearray(4 * n_metrics + 2 * (num_glyphs - n_metrics))
+    for index in range(n_metrics):
+        struct.pack_into(">Hh", hmtx, 4 * index, advance_list[index], 0)
+
+    if cmap_format == 4:
+        segments = [
+            (cp, cp, (gid - cp) & 0xFFFF)
+            for cp, gid in sorted(glyph_of.items())
+        ]
+        segments.append((0xFFFF, 0xFFFF, 1))
+        seg_count = len(segments)
+        power = 1 << (seg_count.bit_length() - 1)
+        search_range = 2 * power
+        entry_selector = power.bit_length() - 1
+        range_shift = 2 * seg_count - search_range
+        length = 16 + 8 * seg_count
+        sub = bytearray(length)
+        struct.pack_into(
+            ">HHHHHHH", sub, 0, 4, length, 0, 2 * seg_count,
+            search_range, entry_selector, range_shift)
+        pos = 14
+        for _start, end, _delta in segments:
+            struct.pack_into(">H", sub, pos, end)
+            pos += 2
+        pos += 2  # reservedPad
+        for start, _end, _delta in segments:
+            struct.pack_into(">H", sub, pos, start)
+            pos += 2
+        for _start, _end, delta in segments:
+            struct.pack_into(">H", sub, pos, delta)
+            pos += 2
+        # idRangeOffset ya son ceros en el bytearray.
+        cmap = bytearray(12 + len(sub))
+        struct.pack_into(">HHHHI", cmap, 0, 0, 1, 3, 1, 12)
+        cmap[12:] = sub
+    else:
+        groups: list[tuple[int, int, int]] = []
+        for cp, gid in sorted(glyph_of.items()):
+            if groups and cp == groups[-1][1] + 1:
+                start, end, start_gid = groups[-1]
+                if gid == start_gid + (cp - start):
+                    groups[-1] = (start, cp, start_gid)
+                    continue
+            groups.append((cp, cp, gid))
+        sub = bytearray(16 + 12 * len(groups))
+        struct.pack_into(
+            ">HHIII", sub, 0, 12, 0, 16 + 12 * len(groups), 0, len(groups))
+        for index, (start, end, start_gid) in enumerate(groups):
+            struct.pack_into(
+                ">III", sub, 16 + 12 * index, start, end, start_gid)
+        cmap = bytearray(12 + len(sub))
+        struct.pack_into(">HHHHI", cmap, 0, 0, 1, 3, 10, 12)
+        cmap[12:] = sub
+
+    tables: dict[bytes, bytes] = {
+        b"cmap": bytes(cmap),
+        b"head": bytes(head),
+        b"hhea": bytes(hhea),
+        b"hmtx": bytes(hmtx),
+        b"maxp": bytes(maxp),
+    }
+    if table_overrides:
+        tables.update(table_overrides)
+    for tag in drop_tables or ():
+        tables.pop(tag, None)
+    tags = sorted(tables)
+    num_tables = len(tags)
+    if num_tables:
+        power = 1 << (num_tables.bit_length() - 1)
+        search_range = 16 * power
+        entry_selector = power.bit_length() - 1
+        range_shift = 16 * num_tables - search_range
+    else:
+        search_range = entry_selector = range_shift = 0
+    header = bytearray(12)
+    struct.pack_into(
+        ">4sHHHH", header, 0, sfnt_version, num_tables,
+        search_range, entry_selector, range_shift)
+    records = bytearray()
+    body = bytearray()
+    offset = 12 + 16 * num_tables
+    for tag in tags:
+        blob = tables[tag]
+        records += struct.pack(">4sIII", tag, 0, offset, len(blob))
+        body += blob
+        padding = (-len(blob)) % 4
+        body += b"\x00" * padding
+        offset += len(blob) + padding
+    return bytes(header + records + body)
