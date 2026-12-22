@@ -15,7 +15,9 @@ translation/workspace/
 ├── dialogues.jsonl         # salida de translate_extract.py (ignorada)
 ├── extract_report.json     # informe de extracción (ignorado)
 ├── dialogues.csv           # export CSV de translate_export.py (ignorado)
-└── dialogues.po            # export gettext PO de translate_export.py (ignorado)
+├── dialogues.po            # export gettext PO de translate_export.py (ignorado)
+├── es.json                 # catálogo de traducción para el runtime (ignorado)
+└── insert_report.json      # informe de translate_insert.py (ignorado)
 ```
 
 `translate_extract.py --format json` escribe `dialogues.json` (matriz JSON); con
@@ -112,9 +114,71 @@ metadatos (`command`, `role`, `speaker_ref`, `control_codes`, `offset`,
    (implementado).
 3. **Traducción humana:** editar `spanish` y `status` en el CSV/PO con contexto
    (capítulo, hablante, controles de texto).
-4. **Importación:** `translate_insert.py` (previsto) validará round-trip,
-   controles y longitud; el español no se inserta como CP932.
-5. **Runtime:** carga de traducciones y hook de render UTF-8 (Fase 3).
+4. **Compilación/validación:** `translate_insert.py` (implementado) valida el
+   esquema y compila el catálogo UTF-8 `es.json` que consume el runtime.
+5. **Runtime:** carga de `es.json` y hook de render UTF-8 (Fase 3).
+
+## Catálogo de inserción (`translate_insert.py`, ADR-004)
+
+`translate_insert.py` **no modifica la ISO** ni inserta CP932: CP932 no puede
+representar `á é í ó ú ü ñ ¿ ¡`, así que el español se renderiza desde un
+catálogo externo. Salida por defecto: `es.json` + `insert_report.json`.
+
+```json
+{
+  "schema_version": 1,
+  "kind": "nana-translation-catalog",
+  "locale": "es",
+  "generated_by": "tools/translate_insert.py",
+  "source_schema": 1,
+  "entries": [
+    {
+      "id": "evt_001:1:1",
+      "source_file": "evt_001.cg",
+      "line_no": 1,
+      "string_index": 1,
+      "command": "MSGN",
+      "role": "dialogue",
+      "speaker_ref": "なな",
+      "japanese": "こんにちは①ｎ元気？",
+      "spanish": "Hola,\n¿qué tal?",
+      "status": "translated",
+      "controls": [],
+      "segments": [
+        {"kind": "text", "text": "Hola,"},
+        {"kind": "line_break", "text": "\n"},
+        {"kind": "text", "text": "¿qué tal?"}
+      ]
+    }
+  ],
+  "speakers": {"なな": "Nana"}
+}
+```
+
+- Solo se incluyen registros con `spanish` no vacío; el runtime hace fallback
+  al texto japonés para el resto.
+- `segments` es la forma canónica de render: `①ｎ` y `\n` se normalizan a
+  `line_break` con `"\n"`; `①Ｓn` queda como `slot` y `②`/`③` como `marker`.
+  `spanish` conserva el texto original del traductor.
+- `speakers` traduce las etiquetas `role=speaker` (misma etiqueta → misma
+  traducción; etiquetas distintas pueden compartir nombre en español).
+- Validación bloqueante: `segments`/`control_codes` deben coincidir con
+  `japanese`; mismas ranuras `①Ｓn` (multiconjunto, se permite reordenar);
+  mismos marcadores `②`/`③` y en el mismo orden; sin CR/NUL/controles C0
+  (salvo LF) ni surrogates; `status` distinto de `pending` exige texto.
+- Avisos: `pending` con texto, NFC no normalizado, caracteres japoneses
+  residuales, `①` literal y hablantes referenciados sin traducir.
+- `--check` valida sin escribir `es.json`; `--strict` hace fallar los avisos;
+  `--require-complete` exige el 100 % traducido; `--allow-japanese` silencia
+  el aviso de caracteres japoneses.
+- Códigos: `0` correcto, `1` errores de validación o avisos con `--strict`,
+  `2` error fatal de esquema/E-S/argumentos.
+
+```bash
+python tools/translate_insert.py --workspace translation/workspace
+python tools/translate_insert.py --workspace translation/workspace \
+  --check --strict --require-complete
+```
 
 ## Glosario y memoria de traducción (previstos)
 

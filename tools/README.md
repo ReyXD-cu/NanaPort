@@ -21,6 +21,7 @@ necesitan la ISO.
 | `parse_cg.py` | Parsear y validar scripts narrativos `.cg` (CP932), separando texto y códigos de control. |
 | `translate_extract.py` | Extraer los diálogos de `STORY/ALLSC.NKP` a JSON/JSONL con acceso aleatorio a la ISO, validando la FAT del ELF contra el contenedor. |
 | `translate_export.py` | Exportar el workspace (esquema 1) a CSV o PO gettext editables, con filtros por capítulo/rol y escritura atómica. |
+| `translate_insert.py` | Validar el workspace y compilar el catálogo UTF-8 del runtime (`es.json`) + informe; sin modificar la ISO (ADR-004). |
 | `extract_ui_strings.py` | Extraer cadenas UI CP932 del ELF o de overlays MWo3 (filtros de texto, referencias LE32, clústeres) a JSON/JSONL/CSV/TSV. |
 
 ### Previstos (aún no implementados)
@@ -28,7 +29,6 @@ necesitan la ISO.
 | Script | Propósito |
 |---|---|
 | `parse_nkf_nkt.py` | Decodificar el contenido interno de `.nkf`/`.nkt` (menús, UI). |
-| `translate_insert.py` | Reinsertar traducciones en una copia de la ISO con verificación round-trip. |
 | `translate_coverage.py` | Informe de cobertura de traducción. |
 | `translate_check_overflow.py` | Detectar desbordes de texto según el ancho del cuadro de diálogo. |
 
@@ -59,6 +59,11 @@ python tools/translate_extract.py --iso Nana.iso --out translation/workspace --f
 python tools/translate_export.py --workspace translation/workspace --format csv
 python tools/translate_export.py --workspace translation/workspace --format po
 
+# Catálogo de traducción para el runtime (ADR-004; no toca la ISO)
+python tools/translate_insert.py --workspace translation/workspace
+python tools/translate_insert.py --workspace translation/workspace --check --strict
+python tools/translate_insert.py --workspace translation/workspace --require-complete
+
 # Cadenas UI hardcodeadas (ELF y overlays)
 python tools/extract_ui_strings.py extracted/SLPM_659.14 --out out/ui_strings/elf_ui.json
 $files = Get-ChildItem extracted\OVL\*.BIN | ForEach-Object FullName
@@ -86,6 +91,40 @@ Ejecutado sobre `Nana.iso` con `--format json`:
 
 Siempre se escribe `extract_report.json` junto a la salida, con recuentos,
 hablantes, códigos de control, validación de la FAT y lista de errores.
+
+### Resultado real de `translate_insert.py` (2026-12-22)
+
+Ejecutado con `--check` sobre `out/workspace_extract/dialogues.json` (148 241
+registros, todos `pending`):
+
+| Métrica | Valor |
+|---|---:|
+| Registros cargados / traducidos | 148 241 / 0 |
+| Roles | 69 783 `dialogue`, 71 320 `speaker`, 6 292 `option`, 846 `message` |
+| Segmentos/controles inconsistentes | 0 |
+| Hablantes referenciados / traducidos | 61 / 0 |
+| Tiempo | ~2,0 s |
+
+`translate_insert.py` valida el esquema 1 y compila el catálogo UTF-8 que
+consumirá el runtime (`es.json` por defecto, ignorado por Git):
+
+- `segments` y `control_codes` deben coincidir con `japanese` (round-trip).
+- Las ranuras `①Ｓn` de la traducción deben ser las mismas que las del
+  original (se permite reordenarlas); los marcadores `②`/`③` conservan orden
+  y número.
+- Se rechazan CR, NUL, controles C0 (salvo LF) y surrogates solitarios.
+- Un `status` distinto de `pending` exige texto; `pending` con texto, NFC no
+  normalizado, caracteres japoneses residuales, `①` literal y hablantes sin
+  traducir son avisos.
+- `--check` valida sin escribir el catálogo; `--strict` hace fallar los
+  avisos; `--require-complete` exige el 100 % traducido; `--allow-japanese`
+  silencia el aviso de caracteres japoneses.
+- Códigos: `0` correcto, `1` errores de validación/avisos con `--strict` (no
+  se escribe catálogo), `2` error fatal de esquema/E-S/argumentos.
+
+> **ADR-004:** la «inserción» es el catálogo externo; CP932 no puede
+> representar `á é í ó ú ü ñ ¿ ¡`, así que el español nunca se escribe dentro
+> de la ISO ni se modifica `Nana.iso`. El hook de render UTF-8 llega en Fase 3.
 
 ## Códigos de salida
 

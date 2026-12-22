@@ -61,7 +61,7 @@ nana-pc/
 ├── translation/                # Pipeline de traducción
 │   ├── extract/                # Extracción de scripts .cg, NKF, NKT
 │   ├── workspace/              # Archivos editables (UTF-8, JSON/PO)
-│   ├── insert/                 # Reinserción y verificación
+│   ├── insert/                 # Catálogo y validación (ADR-004)
 │   └── fonts/                  # Fuente TTF/OTF con glifos latinos + kana
 ├── assets/                     # Solo placeholders y shaders; assets reales en runtime
 ├── build/                      # CMake, toolchains, presets
@@ -323,8 +323,19 @@ python tools/translate_export.py --workspace translation/workspace --format csv
 python tools/translate_export.py --workspace translation/workspace \
   --chapter evt_001 --role dialogue --format po
 # 3. (Humano) Editar el CSV/JSONL en LibreOffice / VS Code / poedit
-# 4. Reinsertar y verificar round-trip (previsto: translate_insert.py)
+# 4. Compilar y validar el catálogo UTF-8 del runtime (implementado)
+python tools/translate_insert.py --workspace translation/workspace
+python tools/translate_insert.py --workspace translation/workspace \
+  --check --strict --require-complete
 ```
+
+`translate_insert.py` es la «inserción» de ADR-004: **no** escribe CP932 en
+la ISO (imposible para `á é í ó ú ü ñ ¿ ¡`), sino un catálogo JSON UTF-8
+(`es.json`) con segmentos canónicos de render y el mapa de hablantes. Valida
+`segments`/`control_codes` contra `japanese`, ranuras `①Ｓn` (mismo
+multiconjunto), marcadores `②`/`③` (mismo orden), caracteres de control y
+estado; `--check` valida sin escribir el catálogo y `--strict` convierte los
+avisos en fallo. La ISO original nunca se modifica.
 
 **Glosario y memoria de traducción:**
 - `translation/glossary.yml` — términos fijos (nombres, lugares, honoríficos).
@@ -585,8 +596,10 @@ python3 tools/translate_coverage.py --workspace translation/workspace --report
 # Detectar overflows (ancho en píxeles vs. cuadro de diálogo)
 python3 tools/translate_check_overflow.py --workspace translation/workspace --font assets/fonts/noto_sans_jp_regular.ttf --max-width 580
 
-# Comparar round-trip ISO patcheada
-python3 tools/translate_insert.py --verify --iso-src Nana.iso --iso-dst Nana_patched.iso
+# Compilar y validar el catálogo de traducción para el runtime (ADR-004)
+python3 tools/translate_insert.py --workspace translation/workspace
+python3 tools/translate_insert.py --workspace translation/workspace \
+  --check --strict --require-complete
 ```
 
 ### 5.4 Glosario base (ejemplo)
@@ -718,6 +731,7 @@ jobs:
 10. [x] Definir formato JSON de línea de diálogo y escribir `translate_extract.py` esqueleto — esquema 1 e implementación completa: 148 241 registros, 1092 scripts, validación FAT ↔ ALLSC sin discrepancias y `extract_report.json` (0 errores).
 11. [x] Implementar exportación editable del workspace — `tools/translate_export.py` (CSV/PO gettext, filtros por capítulo/rol, salida atómica UTF-8/LF) con 10 tests; `translation/workspace/README.md` reconciliado con el esquema 1.
 12. [x] Implementar extracción de cadenas UI CP932 — `tools/extract_ui_strings.py` (ELF + overlays MWo3, punteros LE32, clústeres, JSON/JSONL/CSV/TSV) con 14 tests; ELF 612 candidatas (578 fuertes exportadas) y 7 overlays 52 candidatas; documentado en `docs/formats.md` §7.
+13. [x] Implementar el compilador/validador del catálogo de traducción (ADR-004) — `tools/translate_insert.py`: esquema 1, controles/ranuras/marcadores, consistencia de hablantes, `--check/--strict/--require-complete`, catálogo UTF-8 `es.json` + `insert_report.json`; 20 tests (159 en total); validado sobre los 148 241 registros reales (2,0 s, 0 errores). La ISO no se modifica.
 
 ### Decisiones confirmadas 2026-12-19
 
