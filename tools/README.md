@@ -22,6 +22,7 @@ necesitan la ISO.
 | `translate_extract.py` | Extraer los diálogos de `STORY/ALLSC.NKP` a JSON/JSONL con acceso aleatorio a la ISO, validando la FAT del ELF contra el contenedor. |
 | `translate_export.py` | Exportar el workspace (esquema 1) a CSV o PO gettext editables, con filtros por capítulo/rol y escritura atómica. |
 | `translate_insert.py` | Validar el workspace y compilar el catálogo UTF-8 del runtime (`es.json`) + informe; sin modificar la ISO (ADR-004). |
+| `translate_coverage.py` | Calcular cobertura de traducción por capítulo, rol, estado y hablante, con gates `--require-complete`/`--min-coverage` e informe JSON + CSV opcional. |
 | `extract_ui_strings.py` | Extraer cadenas UI CP932 del ELF o de overlays MWo3 (filtros de texto, referencias LE32, clústeres) a JSON/JSONL/CSV/TSV. |
 
 ### Previstos (aún no implementados)
@@ -29,7 +30,6 @@ necesitan la ISO.
 | Script | Propósito |
 |---|---|
 | `parse_nkf_nkt.py` | Decodificar el contenido interno de `.nkf`/`.nkt` (menús, UI). |
-| `translate_coverage.py` | Informe de cobertura de traducción. |
 | `translate_check_overflow.py` | Detectar desbordes de texto según el ancho del cuadro de diálogo. |
 
 ## Uso típico (Fase 1)
@@ -63,6 +63,12 @@ python tools/translate_export.py --workspace translation/workspace --format po
 python tools/translate_insert.py --workspace translation/workspace
 python tools/translate_insert.py --workspace translation/workspace --check --strict
 python tools/translate_insert.py --workspace translation/workspace --require-complete
+
+# Cobertura de traducción (informe JSON + CSV opcional por capítulo)
+python tools/translate_coverage.py --workspace translation/workspace
+python tools/translate_coverage.py --workspace translation/workspace \
+  --csv out/coverage.csv --min-coverage 50
+python tools/translate_coverage.py --workspace translation/workspace --require-complete
 
 # Cadenas UI hardcodeadas (ELF y overlays)
 python tools/extract_ui_strings.py extracted/SLPM_659.14 --out out/ui_strings/elf_ui.json
@@ -126,13 +132,38 @@ consumirá el runtime (`es.json` por defecto, ignorado por Git):
 > representar `á é í ó ú ü ñ ¿ ¡`, así que el español nunca se escribe dentro
 > de la ISO ni se modifica `Nana.iso`. El hook de render UTF-8 llega en Fase 3.
 
+### Resultado real de `translate_coverage.py` (2026-12-22)
+
+Ejecutado sobre `out/workspace_extract/dialogues.json` (148 241 registros,
+todos `pending`) con `--out out/coverage_report_real.json --csv
+out/coverage_by_chapter_real.csv`:
+
+| Métrica | Valor |
+|---|---:|
+| Registros cargados / traducidos | 148 241 / 0 (0,00 %) |
+| Capítulos (`source_file`) | 1 092 |
+| Hablantes referenciados / etiquetas | 61 / 61 |
+| Capítulos / etiquetas con texto | 0 / 0 |
+| Conflictos de estado | 0 |
+| Tiempo | ~2,3 s |
+
+`translate_coverage.py` cuenta como traducido todo registro con
+`spanish.strip()` no vacío. Escribe `coverage_report.json` (ignorado por Git)
+con desglose por capítulo, rol, estado, comando, conflictos de estado
+(`pending` con texto / estado avanzado sin texto) y hablantes; `--csv ARCHIVO`
+añade el desglose por capítulo. `--require-complete` y `--min-coverage N`
+(0–100) son gates: si fallan, el informe se escribe igualmente y el código de
+salida es `1`.
+
 ## Códigos de salida
 
 - `0`: correcto.
-- `1`: inconsistencias detectadas (`--check`) o errores de estructura/parseo;
-  en `translate_extract.py` la salida de diálogos **sí** se escribe.
+- `1`: inconsistencias detectadas (`--check`), gates de cobertura no superados
+  o errores de estructura/parseo; en `translate_extract.py` la salida de
+  diálogos **sí** se escribe y en `translate_coverage.py` el informe también.
 - `2`: error fatal (ISO/ELF/FAT/ALLSC, archivo ilegible o argumentos);
-  `translate_extract.py` no escribe salida.
+  `translate_extract.py` no escribe salida y `translate_coverage.py` no escribe
+  informe.
 
 Los informes JSON/CSV se escriben en UTF-8 sin BOM y con finales de línea LF.
 

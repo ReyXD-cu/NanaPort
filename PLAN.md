@@ -323,11 +323,22 @@ python tools/translate_export.py --workspace translation/workspace --format csv
 python tools/translate_export.py --workspace translation/workspace \
   --chapter evt_001 --role dialogue --format po
 # 3. (Humano) Editar el CSV/JSONL en LibreOffice / VS Code / poedit
-# 4. Compilar y validar el catálogo UTF-8 del runtime (implementado)
+# 4. Medir cobertura y aplicar gates (implementado)
+python tools/translate_coverage.py --workspace translation/workspace \
+  --csv out/coverage.csv --min-coverage 50
+# 5. Compilar y validar el catálogo UTF-8 del runtime (implementado)
 python tools/translate_insert.py --workspace translation/workspace
 python tools/translate_insert.py --workspace translation/workspace \
   --check --strict --require-complete
 ```
+
+`translate_coverage.py` cuenta como traducido todo registro con `spanish.strip()`
+no vacío, desglosa por capítulo, rol, estado, comando y hablante, detecta
+conflictos de estado (`pending` con texto / estado avanzado sin texto) y aplica
+gates `--require-complete` y `--min-coverage N` (0–100): si fallan, escribe
+igual el informe y sale con código 1. Por defecto escribe
+`<workspace>/coverage_report.json`; `--csv ARCHIVO` añade el desglose por
+capítulo.
 
 `translate_insert.py` es la «inserción» de ADR-004: **no** escribe CP932 en
 la ISO (imposible para `á é í ó ú ü ñ ¿ ¡`), sino un catálogo JSON UTF-8
@@ -590,8 +601,10 @@ Cada overlay:
 
 ### 5.3 Herramientas de QA
 ```bash
-# Verificar cobertura
-python3 tools/translate_coverage.py --workspace translation/workspace --report
+# Verificar cobertura (implementado)
+python3 tools/translate_coverage.py --workspace translation/workspace
+python3 tools/translate_coverage.py --workspace translation/workspace \
+  --csv out/coverage.csv --min-coverage 100 --require-complete
 
 # Detectar overflows (ancho en píxeles vs. cuadro de diálogo)
 python3 tools/translate_check_overflow.py --workspace translation/workspace --font assets/fonts/noto_sans_jp_regular.ttf --max-width 580
@@ -732,6 +745,7 @@ jobs:
 11. [x] Implementar exportación editable del workspace — `tools/translate_export.py` (CSV/PO gettext, filtros por capítulo/rol, salida atómica UTF-8/LF) con 10 tests; `translation/workspace/README.md` reconciliado con el esquema 1.
 12. [x] Implementar extracción de cadenas UI CP932 — `tools/extract_ui_strings.py` (ELF + overlays MWo3, punteros LE32, clústeres, JSON/JSONL/CSV/TSV) con 14 tests; ELF 612 candidatas (578 fuertes exportadas) y 7 overlays 52 candidatas; documentado en `docs/formats.md` §7.
 13. [x] Implementar el compilador/validador del catálogo de traducción (ADR-004) — `tools/translate_insert.py`: esquema 1, controles/ranuras/marcadores, consistencia de hablantes, `--check/--strict/--require-complete`, catálogo UTF-8 `es.json` + `insert_report.json`; 20 tests (159 en total); validado sobre los 148 241 registros reales (2,0 s, 0 errores). La ISO no se modifica.
+14. [x] Implementar el informe de cobertura de traducción — `tools/translate_coverage.py`: recuentos por capítulo/rol/estado/comando/hablante, conflictos de estado, gates `--require-complete`/`--min-coverage`, informe JSON atómico + CSV por capítulo; 20 tests (179 en total); validado sobre 148 241 registros / 1 092 capítulos / 61 hablantes (2,3 s).
 
 ### Decisiones confirmadas 2026-12-19
 

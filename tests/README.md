@@ -2,7 +2,7 @@
 
 ## Estado actual
 
-- **Herramientas Python (Fase 1):** 159 tests unitarios en `tests/tools/`,
+- **Herramientas Python (Fase 1):** 179 tests unitarios en `tests/tools/`,
   todos pasando con fixtures sintéticos (sin ISO ni assets del juego).
 - **Runtime C++ (Fases 2–3):** pendiente; se añadirá `tests/unit/` con
   GoogleTest/CTest cuando existan los primeros módulos del runtime.
@@ -23,6 +23,7 @@ tests/
 │   ├── test_translate_extract.py
 │   ├── test_translate_export.py
 │   ├── test_translate_insert.py
+│   ├── test_translate_coverage.py
 │   └── test_extract_ui_strings.py
 ├── unit/                      # (previsto) GoogleTest del runtime C++
 ├── difftest/                  # (previsto) checkpoints de trazas
@@ -36,7 +37,9 @@ ISO sintética completa (ELF con FAT embebida + `STORY/ALLSC.NKP` con scripts
 `.cg`) para probar la extracción de extremo a extremo, incluidos los errores
 fatales y no fatales. `test_translate_insert.py` cubre la compilación del
 catálogo UTF-8 (ADR-004): segmentos canónicos, ranuras/marcadores, estados,
-hablantes, escritura atómica y CLI.
+hablantes, escritura atómica y CLI. `test_translate_coverage.py` cubre
+recuentos por capítulo/rol/estado/hablante, conflictos, gates, CSV e informe
+atómico.
 
 ## Ejecutar
 

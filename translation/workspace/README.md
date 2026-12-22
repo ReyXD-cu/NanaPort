@@ -16,6 +16,7 @@ translation/workspace/
 ├── extract_report.json     # informe de extracción (ignorado)
 ├── dialogues.csv           # export CSV de translate_export.py (ignorado)
 ├── dialogues.po            # export gettext PO de translate_export.py (ignorado)
+├── coverage_report.json    # informe de translate_coverage.py (ignorado)
 ├── es.json                 # catálogo de traducción para el runtime (ignorado)
 └── insert_report.json      # informe de translate_insert.py (ignorado)
 ```
@@ -106,6 +107,33 @@ translator_notes, reviewer_notes`. `speaker_ref` vacío equivale a `null`,
 metadatos (`command`, `role`, `speaker_ref`, `control_codes`, `offset`,
 `status`) van en comentarios `#.` y la referencia `source_file:line_no` en `#:`.
 
+## Cobertura de traducción (`translate_coverage.py`)
+
+`translate_coverage.py` lee `dialogues.jsonl` (preferido) o `dialogues.json` con
+el mismo `load_records` de `translate_export.py` y escribe de forma atómica
+`coverage_report.json` (o `--out ARCHIVO`); `--csv ARCHIVO` añade el desglose
+por capítulo en CSV UTF-8/LF. Un registro cuenta como traducido si
+`spanish.strip()` no está vacío.
+
+- Informe: totales, porcentaje redondeado a 2 decimales, `statuses`, `roles`,
+  `commands`, `status_conflicts` (`pending_with_text`,
+  `nonpending_without_text`), `speakers` (etiquetas `role=speaker` con texto y
+  hablantes referenciados sin traducir), `chapters` ordenados por
+  `source_file`, `by_role` y `gates`.
+- Gates: `--require-complete` falla si falta algún registro; `--min-coverage N`
+  (0–100) falla si el porcentaje exacto es menor que `N`. Si un gate falla, el
+  informe y el CSV se escriben igualmente y el código de salida es `1`.
+- Códigos: `0` correcto, `1` gate no superado, `2` error fatal de
+  esquema/E-S/argumentos (no se escribe informe). La entrada nunca se modifica.
+
+```bash
+python tools/translate_coverage.py --workspace translation/workspace
+python tools/translate_coverage.py --workspace translation/workspace \
+  --out out/coverage_report.json --csv out/coverage.csv --min-coverage 50
+python tools/translate_coverage.py --workspace translation/workspace \
+  --require-complete
+```
+
 ## Flujo de trabajo
 
 1. **Extracción:** `translate_extract.py` → `dialogues.jsonl` +
@@ -114,9 +142,11 @@ metadatos (`command`, `role`, `speaker_ref`, `control_codes`, `offset`,
    (implementado).
 3. **Traducción humana:** editar `spanish` y `status` en el CSV/PO con contexto
    (capítulo, hablante, controles de texto).
-4. **Compilación/validación:** `translate_insert.py` (implementado) valida el
+4. **Cobertura:** `translate_coverage.py` (implementado) informa cobertura por
+   capítulo, rol, estado, comando y hablante, con gates opcionales.
+5. **Compilación/validación:** `translate_insert.py` (implementado) valida el
    esquema y compila el catálogo UTF-8 `es.json` que consume el runtime.
-5. **Runtime:** carga de `es.json` y hook de render UTF-8 (Fase 3).
+6. **Runtime:** carga de `es.json` y hook de render UTF-8 (Fase 3).
 
 ## Catálogo de inserción (`translate_insert.py`, ADR-004)
 
