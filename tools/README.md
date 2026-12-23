@@ -25,6 +25,16 @@ necesitan la ISO.
 | `translate_coverage.py` | Calcular cobertura de traducción por capítulo, rol, estado y hablante, con gates `--require-complete`/`--min-coverage` e informe JSON + CSV opcional. |
 | `translate_check_overflow.py` | Medir anchos de línea de `spanish` con métricas TTF/OTF y detectar desbordes, exceso de líneas, glifos faltantes y controles inválidos; informe JSON + CSV opcional. |
 | `extract_ui_strings.py` | Extraer cadenas UI CP932 del ELF o de overlays MWo3 (filtros de texto, referencias LE32, clústeres) a JSON/JSONL/CSV/TSV. |
+| `compare_functions.py` | Cruzar el mapa Rizin con el export de Ghidra, fusionar los suplementos verificados (`tools/ghidra/function_supplements.json`) y validar rangos/solapamientos del mapa canónico. |
+
+### Scripts Ghidra (`tools/ghidra/`)
+
+| Archivo | Propósito |
+|---|---|
+| `ExportNanaFunctions.java` | Exportar las funciones de Ghidra (entry, size, body, flags) a CSV para `compare_functions.py`. |
+| `ExportNanaSymbols.java` | Exportar la tabla de símbolos de Ghidra a CSV (nombres de kernel/syscall, etc.). |
+| `ExportNanaListing.java` | Exportar el estado instrucción/dato/indefinido de un rango de direcciones a CSV. |
+| `function_supplements.json` / `.csv` | Metadatos versionados de los 583 suplementos verificados (direcciones, tamaños, tipo y evidencia); incluye divisiones y rechazos documentados, sin bytes del juego. |
 
 ### Previstos (aún no implementados)
 
@@ -45,6 +55,11 @@ python tools/iso_explore.py --iso Nana.iso --verify-sha256
 python tools/elf_analyze.py extracted/SLPM_659.14 --json out/elf.json
 python tools/functions_csv.py \
   third_party/PS2-NANA-decomp/docs/functions/functions_main.json --out out/functions.csv
+python tools/compare_functions.py \
+  --rizin third_party/PS2-NANA-decomp/docs/functions/functions_main.json \
+  --ghidra out/ghidra_functions2.csv \
+  --supplements tools/ghidra/function_supplements.json \
+  --out out/function_map_canonical.json
 
 # Overlays y paquetes
 python tools/parse_mwo3.py extracted/OVL/SHOP2R.BIN --host extracted/SLPM_659.14
@@ -87,6 +102,31 @@ python tools/extract_ui_strings.py @files --all --format tsv --out out/ui_string
 > a un ejecutable nativo: enumera los archivos o canalízalos desde
 > `Get-ChildItem`. Para volcados grandes, redirige la salida de Python a un
 > archivo UTF-8 en lugar de la consola.
+
+### Resultado real de `compare_functions.py` (2026-12-23)
+
+Ejecutado sobre el ELF principal con el mapa Rizin de `PS2-NANA-decomp`, el
+export de Ghidra 12.2 + Emotion Engine Reloaded v2.1.39 y los suplementos
+versionados:
+
+| Métrica | Valor |
+|---|---:|
+| Rizin / Ghidra / suplementos | 2 348 / 2 692 / 583 |
+| Mapa canónico | 3 275 funciones (0 solapamientos) |
+| Validación de suplementos | 0 incidencias (rango/duplicados/solapamientos) |
+| Coinciden por dirección | 1 868 |
+| Solo Rizin / solo canónico | 480 / 1 407 |
+| Tamaños distintos | 1 349 |
+| Solapamientos Rizin / canónico | 474 / 0 |
+| Referencias directas sin resolver | 1 (`jal 0x000741E8` en `0x001C50D0`, kernel externo) |
+
+Las 293 entradas Rizin por encima de `0x001C5EE8` son falsos positivos y se
+rechazan; `0x001000F0` es datos/arranque. Los 583 suplementos (35 180 bytes)
+se generaron a partir de 595 candidatos de hueco: 576 conservados, 3
+reemplazados por 7 entradas divididas y 16 rechazados por ser datos, relleno o
+código inalcanzable. Las divisiones, rechazos y evidencias están en
+`tools/ghidra/function_supplements.json`. Solo se versionan direcciones,
+tamaños, tipo y evidencia; nunca bytes ni código del juego.
 
 ### Resultado real de `translate_extract.py` (2026-12-20)
 
@@ -203,14 +243,14 @@ fatal de entrada/fuente/argumentos (sin informe).
 ## Códigos de salida
 
 - `0`: correcto.
-- `1`: inconsistencias detectadas (`--check`), gates de cobertura no superados,
-  incidencias de desborde o errores de estructura/parseo; en
-  `translate_extract.py` la salida de diálogos **sí** se escribe y en
-  `translate_coverage.py` y `translate_check_overflow.py` el informe (y CSV)
-  también.
-- `2`: error fatal (ISO/ELF/FAT/ALLSC, archivo ilegible o argumentos);
-  `translate_extract.py` no escribe salida y `translate_coverage.py` y
-  `translate_check_overflow.py` no escriben informe.
+- `1`: inconsistencias detectadas (`--check`), diff de entradas/solapamientos
+  con `--fail-on-diff`, gates de cobertura no superados, incidencias de
+  desborde o errores de estructura/parseo; en `translate_extract.py` la salida
+  de diálogos **sí** se escribe y en `translate_coverage.py` y
+  `translate_check_overflow.py` el informe (y CSV) también.
+- `2`: error fatal (ISO/ELF/FAT/ALLSC, suplementos inválidos, archivo ilegible
+  o argumentos); `translate_extract.py` no escribe salida y
+  `translate_coverage.py` y `translate_check_overflow.py` no escriben informe.
 
 Los informes JSON/CSV se escriben en UTF-8 sin BOM y con finales de línea LF.
 

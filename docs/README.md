@@ -4,7 +4,7 @@
 
 | Archivo | Estado | Descripción |
 |---|---|---|
-| [`formats.md`](formats.md) | ✅ creado (2026-12-19/20) | Formatos verificados: ISO, ELF, overlays MWo3, NKP/FAT/ALLSC, hojas, `.cg` y controles de texto. |
+| [`formats.md`](formats.md) | ✅ creado (2026-12-19/23) | Formatos verificados: ISO, ELF y mapa canónico de funciones, overlays MWo3, NKP/FAT/ALLSC, hojas, `.cg`, controles de texto y cadenas UI. |
 | `adr/` | ⏳ pendiente | Architecture Decision Records en archivos individuales. Mientras tanto, la tabla resumen vive en [`../PLAN.md`](../PLAN.md). |
 | `architecture.md` | ⏳ pendiente | Visión general del runtime nativo (EE, IOP, GS/Vulkan, VU, audio, input, storage). |
 | `translation.md` | ⏳ pendiente | Pipeline de traducción, glosario, memoria de traducción y convenciones de estilo. |
@@ -13,15 +13,18 @@
 
 ## Estado actual
 
-- **Fase 0** prácticamente cerrada: entorno Windows verificado, ISO con hash
-  confirmado y submódulos registrados. Queda configurar REA/Ghidra/Rizin y
-  Emotion Engine Reloaded en WSL2.
-- **Fase 1** en curso: las herramientas de ISO/ELF/MWo3/NKP/`.cg` están
-  implementadas y probadas; `translate_extract.py` extrae los 148 241 textos
-  jugables con 0 errores. Falta decodificar el interior de `.nkf`/`.nkt` y
-  escribir el exportador/reinsertor del pipeline de traducción.
+- **Fase 0** cerrada: entorno Windows y WSL2 verificado, ISO con hash
+  confirmado, submódulos registrados y Ghidra 12.2 + EE Reloaded + Rizin
+  operativos.
+- **Fase 1** en curso: las herramientas de ISO/ELF/MWo3/NKP/`.cg` y el pipeline
+  de traducción (extracción, exportación, cobertura, desbordes, catálogo UTF-8)
+  están implementados y probados; `translate_extract.py` extrae los 148 241
+  textos jugables con 0 errores. El mapa canónico de funciones está cerrado
+  (3 275 funciones: Ghidra + 583 suplementos, 0 solapamientos). Quedan la
+  semántica de runtime de controles/órdenes, el interior de `.nkf`/`.nkt`,
+  `.tmf`/`.txt`/`.bin` y descargar/validar Noto Sans JP y las métricas UI.
 - `formats.md` documenta solo lo **verificado** con evidencia local; los
-  puntos abiertos están en su sección 7.
+  puntos abiertos están en su sección 8.
 
 ## Decisiones de arquitectura (ADRs)
 

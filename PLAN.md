@@ -231,6 +231,15 @@ strings -n 6 SLPM_659.14 | grep -iE '\.(nkp|nkt|nkf|rws|pss|irx|bin|cnf)' | sort
 - 8 segmentos LOAD en `0x00B7F800` → overlays MWo3
 - Símbolos: efectivamente stripped (`.symtab` vacía)
 
+**Mapa canónico cerrado (2026-12-23):** base de Ghidra 12.2 + Emotion Engine
+Reloaded v2.1.39 (`r5900:LE:32:default`): 2 692 funciones, 0 solapamientos;
+más 583 suplementos verificados en huecos → **3 275 funciones canónicas**
+(0 solapamientos, 0 duplicados), documentadas sin código del juego en
+`tools/ghidra/function_supplements.json` y validadas/fusionadas con
+`tools/compare_functions.py` (ver `docs/formats.md` §2.1). El cruce con Rizin
+(2 348) deja 1 868 coincidencias por dirección; las 293 entradas Rizin por
+encima de `0x001C5EE8` son falsos positivos.
+
 ### 1.4 Análisis de overlays MWo3
 ```bash
 # Formato documentado en PS2-NANA-decomp/docs/overlay-format.md
@@ -763,6 +772,7 @@ jobs:
 13. [x] Implementar el compilador/validador del catálogo de traducción (ADR-004) — `tools/translate_insert.py`: esquema 1, controles/ranuras/marcadores, consistencia de hablantes, `--check/--strict/--require-complete`, catálogo UTF-8 `es.json` + `insert_report.json`; 20 tests (159 en total); validado sobre los 148 241 registros reales (2,0 s, 0 errores). La ISO no se modifica.
 14. [x] Implementar el informe de cobertura de traducción — `tools/translate_coverage.py`: recuentos por capítulo/rol/estado/comando/hablante, conflictos de estado, gates `--require-complete`/`--min-coverage`, informe JSON atómico + CSV por capítulo; 20 tests (179 en total); validado sobre 148 241 registros / 1 092 capítulos / 61 hablantes (2,3 s).
 15. [x] Implementar la detección de desbordes de texto — `tools/translate_check_overflow.py`: métricas horizontales TTF/OTF con biblioteca estándar (`head`, `hhea`, `maxp`, `hmtx`, `cmap` 4/12; sin kerning/ligaduras), líneas por `\n`/`①ｎ`, tabulador = 4 espacios, ranuras/marcadores, glifos faltantes y controles inválidos; informe JSON atómico + CSV opcional; 62 tests (241 en total); validado sobre 148 241 registros reales (0 traducidos) y una muestra local traducida (100 registros, 100 `line_overflow` con Arial 24 px / 580 px; Noto Sans JP aún no está descargada).
+16. [x] Cerrar el mapa canónico de funciones — `tools/compare_functions.py` + `tools/ghidra/` (`ExportNanaFunctions/Symbols/Listing.java`): Ghidra 12.2 + EE Reloaded (2 692 funciones) + 583 suplementos verificados en huecos (595 candidatos: 576 conservados, 3 divididos en 7, 16 rechazados) = 3 275 funciones canónicas con 0 solapamientos/duplicados; validación de rangos/duplicados/overlaps y fusión con `--supplements`; 10 tests nuevos (263 en total); documentado en `docs/formats.md` §2.1 y `tools/README.md`.
 
 ### Decisiones confirmadas 2026-12-19
 
@@ -785,4 +795,4 @@ jobs:
 
 ---
 
-*Documento vivo. Actualizar con cada hito completado y decisión nueva. Última revisión: 2026-12-22.*
+*Documento vivo. Actualizar con cada hito completado y decisión nueva. Última revisión: 2026-12-23.*

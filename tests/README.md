@@ -2,7 +2,7 @@
 
 ## Estado actual
 
-- **Herramientas Python (Fase 1):** 241 tests unitarios en `tests/tools/`,
+- **Herramientas Python (Fase 1):** 263 tests unitarios en `tests/tools/`,
   todos pasando con fixtures sintéticos (sin ISO ni assets del juego).
 - **Runtime C++ (Fases 2–3):** pendiente; se añadirá `tests/unit/` con
   GoogleTest/CTest cuando existan los primeros módulos del runtime.
@@ -25,7 +25,8 @@ tests/
 │   ├── test_translate_insert.py
 │   ├── test_translate_coverage.py
 │   ├── test_translate_check_overflow.py
-│   └── test_extract_ui_strings.py
+│   ├── test_extract_ui_strings.py
+│   └── test_compare_functions.py
 ├── unit/                      # (previsto) GoogleTest del runtime C++
 ├── difftest/                  # (previsto) checkpoints de trazas
 └── fixtures/                  # (previsto) datos sintéticos compartidos
@@ -45,6 +46,10 @@ atómico. `test_translate_check_overflow.py` cubre el lector de métricas
 TTF/OTF (incluidas fuentes malformadas), separación de líneas, límite exacto
 de ancho, desbordes, máximo de líneas, glifos faltantes, ranuras/marcadores,
 controles inválidos, informe/CSV atómicos, colisiones de rutas y CLI.
+`test_compare_functions.py` cubre el cruce Rizin/Ghidra, el informe JSON, los
+gates `--fail-on-diff`, la carga de suplementos JSON/CSV y la validación del
+mapa canónico (rangos inválidos, límites, duplicados, solapamientos internos y
+contra Ghidra, fusión ordenada y errores de CLI).
 
 ## Ejecutar
 

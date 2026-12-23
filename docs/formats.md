@@ -13,6 +13,7 @@ Este documento prevalece sobre notas genéricas de referencia cuando difieren.
 | `tools/iso_explore.py` | Leer/listar/extraer la ISO en solo lectura y verificar SHA-256 |
 | `tools/elf_analyze.py` | Cabecera, segmentos, secciones, `$gp`, strings y rastros de código del ELF |
 | `tools/functions_csv.py` | Aplanar el mapa Rizin de 2 348 funciones a CSV |
+| `tools/compare_functions.py` | Cruzar Rizin con Ghidra y fusionar los suplementos verificados en el mapa canónico (valida rangos, duplicados y solapamientos) |
 | `tools/parse_mwo3.py` | Cabecera de overlays `OVL/*.BIN` y cruce con huecos del ELF |
 | `tools/parse_nkp.py` | Inspeccionar/extraer NKP (planos, anidados o FAT embebida en ELF) |
 | `tools/parse_cg.py` | Decodificar/parsear scripts `.cg` y separar controles de texto |
@@ -54,6 +55,38 @@ Los datos extraídos y los informes JSON van a directorios ignorados (`out/`,
 - `elf_analyze.py` cuenta 28 258 `jal`, 3 297 `jr $ra` y 2 062 `addiu sp,sp,-N`
   en segmentos ejecutables; 32 405 strings imprimibles, 2 790 de interés
   (nombres de assets, IRX, símbolos `sce*`/`PsII*`, etc.).
+
+### 2.1 Mapa canónico de funciones
+
+El mapa de referencia de `PS2-NANA-decomp` (Rizin, 2 348 funciones) se
+reemplazó como base por el export de **Ghidra 12.2 + Emotion Engine Reloaded
+v2.1.39** (importado como `r5900:LE:32:default`): **2 692 funciones**, 0
+solapamientos, fin máximo `0x001C5EE8`. Sobre ese base se añadieron **583
+funciones suplementarias** verificadas en los huecos del ELF (región de código
+`0x00100000..0x001C5EE8`), formando un **mapa canónico de 3 275 funciones**
+con 0 solapamientos y 0 duplicados.
+
+- Los suplementos son 418 hojas, 87 stubs de `syscall`, 49 prólogos, 17
+  «otros», 7 trampolines y 5 rutinas de excepción/syscall del kernel
+  (`0x00118680..0x001189DC`): entrada de excepción, stub de transición,
+  handler del `syscall` `0x54`, segunda entrada de excepción y dispatch; se
+  documentan con direcciones/tamaños/evidencia en
+  `tools/ghidra/function_supplements.json` y `.csv` (sin bytes ni código del
+  juego). La tabla de `(id, puntero)` en `0x001C4D48..0x001C4E08` y los
+  bloques de datos/relleno contiguos se rechazaron explícitamente (16
+  candidatos datos/relleno/código inalcanzable) y otros 3 candidatos se
+  reemplazaron por 7 entradas divididas; de los 595 candidatos iniciales se
+  conservaron 576.
+- `tools/compare_functions.py` valida los suplementos (rango, duplicados,
+  solapamientos internos y contra Ghidra) antes de fusionar; `--supplements
+  tools/ghidra/function_supplements.json` genera el informe canónico. Sobre el
+  ELF real (Rizin 2 348 vs canónico 3 275): 1 868 entradas coinciden por
+  dirección, 480 quedan solo en Rizin, 1 407 solo en el canónico, 1 349
+  discrepancias de tamaño, 474 solapamientos Rizin y 0 del mapa canónico. Las
+  293 entradas Rizin por encima de `0x001C5EE8` se rechazan por ser falsos
+  positivos; `0x001000F0` es datos/arranque, no función.
+- Única referencia directa sin resolver en los suplementos: `jal 0x000741E8`
+  en `0x001C50D0` (llamada a kernel externo al ELF).
 
 ## 3. Overlays Metrowerks (`MWo3`, `OVL/*.BIN`)
 
@@ -324,6 +357,5 @@ instrucciones `lui`/`addiu` del código:
 - Decodificador ADPCM para `.RWS`/VAG y reproductor PSS/MPEG-2.
 - Identificación del hueco de overlay `memsz 0x00F00100` sin correspondencia
   en `OVL/`.
-- Símbolos/funciones: el mapa local de 2 348 funciones (generado en
-  `out/functions.csv` a partir de la referencia Rizin de `PS2-NANA-decomp`)
-  debe confirmarse con Ghidra/REA (WSL2 ya configurado, 2026-12-20).
+- El mapa de funciones del ELF ya está confirmado y fusionado en el mapa
+  canónico (§2.1); no quedan entradas Rizin/Ghidra sin reconciliar.
