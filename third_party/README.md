@@ -41,7 +41,7 @@ git submodule status
 - `PS2-NANA-decomp/` aporta la referencia más detallada del formato de Nana:
   - `docs/disc-map.md` — inventario de la ISO (rutas, tamaños, roles)
   - `docs/overlay-format.md` — MWo3 (`OVL/*.BIN`, base `0x00b7f800`)
-  - `docs/asset-formats.md` — NKP (cabecera + índice FAT), RWS/ADPCM, NKF/NKT
+  - `docs/asset-formats.md` — NKP (cabecera + índice FAT), RWS/ADPCM, NKF/NKT (la etiqueta upstream «Dialog / Config» no se sostiene con los binarios locales; ver `docs/formats.md` §4)
   - `docs/executable.md` — ELF `SLPM_659.14` (entry `0x00100008`, `$gp=0x005ab270`)
 - `PS2Recomp/` se compila con CMake + MSVC; `ghidra-emotionengine-reloaded/` se
   compila con Gradle contra una instalación de Ghidra (`-PGHIDRA_INSTALL_DIR=...`).

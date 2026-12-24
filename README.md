@@ -6,7 +6,7 @@ Port nativo en C++20 del videojuego **Nana (ナナ)** de PlayStation 2 (SLPM-659
 
 ## Estado
 
-**Fase 0 — Preparación del entorno** (en progreso).
+**Fases 0 y 1 — Entorno, preservación, extracción y traducción** (cerradas). Próximo hito: **Fase 2 — runtime mínimo headless**.
 
 - [x] Repositorio y estructura base
 - [x] Hash SHA-256 de `Nana.iso` verificado
@@ -14,7 +14,10 @@ Port nativo en C++20 del videojuego **Nana (ナナ)** de PlayStation 2 (SLPM-659
 - [x] Herramientas de build/análisis instaladas en Windows (VS 2026/MSVC 19.50, CMake 4.1.1, Ninja 1.12.1, Vulkan SDK 1.4.370.0, Python 3.13.17, 7-Zip 26.06)
 - [x] WSL2 con Ubuntu 26.04.1 LTS
 - [x] Submódulos clonados y fijados (`PS2Recomp`, `ps2kit`, `PS2-NANA-decomp`, `ghidra-emotionengine-reloaded`)
-- [ ] REA + Ghidra + Emotion Engine Reloaded + Rizin configurados (WSL2)
+- [x] REA + Ghidra + Emotion Engine Reloaded + Rizin configurados (WSL2)
+- [x] Herramientas Python de extracción/análisis y pipeline de traducción (263 tests)
+- [x] Corpus de 1 092 scripts `.cg` extraído (148 241 textos, 0 errores) y mapa canónico de 3 275 funciones
+- [x] Semántica de runtime de controles/diálogo y formatos de hojas documentados; Noto Sans JP validada localmente (cobertura PASS)
 
 Consulta el plan completo en [`PLAN.md`](PLAN.md).
 

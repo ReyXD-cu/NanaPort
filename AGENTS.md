@@ -5,7 +5,7 @@ Guía persistente para agentes que trabajen en este repositorio. La fuente de ve
 ## Contexto
 
 - **Proyecto:** port nativo para Windows x64 del juego PS2 **Nana (ナナ)** (SLPM-65914, Konami, 2005) + traducción al **español neutro** (voces japonesas originales).
-- **Estado:** Fase 0 (entorno y preservación) en curso.
+- **Estado:** Fases 0 y 1 cerradas (2026-12-24); próximo hito: Fase 2 (runtime mínimo headless).
 - **Alcance:** proyecto estrictamente personal y no distribuido (ADR-011).
 
 ## Reglas críticas (no negociables)
@@ -43,9 +43,9 @@ Guía persistente para agentes que trabajen en este repositorio. La fuente de ve
 
 ## Flujo por fase
 
-1. **Fase 0 (actual):** entorno, repo, hash ISO, submódulos.
-2. **Fase 1:** extracción/análisis (ISO → ELF/overlays/NKP → `.cg` Shift-JIS → workspace JSON) y pipeline de traducción.
-3. **Fase 2:** PS2Recomp + runtime mínimo headless (boot hasta `main` @ `0x0013B8B0`).
+1. **Fase 0 (cerrada):** entorno, repo, hash ISO, submódulos.
+2. **Fase 1 (cerrada):** extracción/análisis (ISO → ELF/overlays/NKP → `.cg` Shift-JIS → workspace JSON) y pipeline de traducción; cierre documentado en `PLAN.md` §1.8.
+3. **Fase 2 (siguiente):** PS2Recomp + runtime mínimo headless (boot hasta `main` @ `0x0013B8B0`).
 4. **Fase 3:** vertical slice: menú + `evt_001` en español, GS propio mínimo, audio RWA, input.
 5–6. Juego completo, traducción total, QA, empaquetado.
 

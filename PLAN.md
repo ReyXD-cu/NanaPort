@@ -267,11 +267,14 @@ head -c 500 ~/work/nana_extracted/allsc_out/evt_001.cg | iconv -f SHIFT-JIS -t U
 python tools/extract_ui_strings.py extracted/SLPM_659.14 --out out/ui_strings/elf_ui.json
 $files = Get-ChildItem extracted\OVL\*.BIN | ForEach-Object FullName
 python tools/extract_ui_strings.py @files --all --out out/ui_strings/ovl_ui.json
-# Los .nkf/.nkt son gráficos (NKT\x1A / NF2\x1A), no texto; ver docs/formats.md §4 y §7
+# .nkf/.nkt/.tmf y .txt/.bin: contenedores/tablas sin texto; ver docs/formats.md §4
 ```
 - Los textos de menús, ayuda, objetos y tienda son cadenas C CP932 en
-  `.rodata` del ELF y en la zona de datos de los overlays; los `.nkf`/`.nkt`
-  contienen gráficos/paletas.
+  `.rodata` del ELF y en la zona de datos de los overlays. Los contenedores
+  `.nkf` (`NF2\x1A`) y `.nkt` (`NKT\x1A`) tienen 5 secciones y el resto de
+  formatos (`.tmf`, `.txt`, `.bin`) son blobs o tablas de punteros/IDs; la
+  evidencia local no muestra texto ni diálogo en ellos (payload sin
+  decodificar; ver `docs/formats.md` §4).
 - `tools/extract_ui_strings.py` recorre rangos cargados, filtra CP932, busca
   referencias de punteros LE32 y agrupa clústeres; salidas JSON/JSONL/CSV/TSV.
 - Resultado real: ELF 612 candidatas (466 referenciadas, 33 clústeres, 13
@@ -283,10 +286,13 @@ python tools/extract_ui_strings.py @files --all --out out/ui_strings/ovl_ui.json
 - Texto plano CP932 (Shift-JIS), CRLF, una orden por línea, etiquetas `@...`
   y padding NUL hasta el span del paquete.
 - Órdenes con texto: `MSGN`, `MSG`, `MSGD`, `TELSELMSGN` y `EVTSELMSGN`.
-- Controles: `①ｎ` = salto de línea, `①Ｓ1..3` = ranuras de sustitución,
-  `②`/`③` = marcadores de runtime aún sin semántica confirmada.
-- Detalle completo y validación de los 1092 scripts en
-  [`docs/formats.md`](docs/formats.md) §6.
+- Controles: `①ｎ` = salto de línea, `①Ｓ1..3` = ranuras de sustitución
+  (sustituidas por `FUN_00160CA0` desde 10 ranuras RAM de 23 B), `②`/`③` =
+  glifos T1 ordinarios (`8741`/`8742`), no controles de runtime; `④` (`8743`)
+  no aparece en el corpus.
+- Tokenizers/renderers y pipeline de diálogo (`MSGD`, typewriter, hablantes)
+  localizados; detalle completo, validación de los 1092 scripts y evidencia de
+  runtime en [`docs/formats.md`](docs/formats.md) §6.
 
 ### 1.6 Pipeline de traducción (herramientas Python)
 
@@ -318,7 +324,8 @@ python tools/extract_ui_strings.py @files --all --out out/ui_strings/ovl_ui.json
 - `role`: `speaker`, `dialogue`, `option`, `message` o `text`.
 - `speaker_ref`: etiqueta japonesa del hablante de la misma orden (solo en
   registros que no son `speaker`).
-- `segments`/`control_codes`: partición del texto y controles reconocidos.
+- `segments`/`control_codes`: partición del texto y códigos reconocidos; los
+  glifos T1 `②`/`③` se segmentan como `marker` por compatibilidad.
 - `status`: `pending | translated | reviewed | approved`.
 
 **Operaciones CLI:**
@@ -352,33 +359,81 @@ igual el informe y sale con código 1. Por defecto escribe
 `<workspace>/coverage_report.json`; `--csv ARCHIVO` añade el desglose por
 capítulo.
 
-`translate_check_overflow.py` exige `--font` (TTF/OTF; p. ej. Noto Sans JP) y
-mide el ancho de cada línea de `spanish` con los avances de glifo (`cmap`
-formatos 4/12, sin kerning ni ligaduras): `\n` y `①ｎ` separan líneas, `\t`
-equivale a 4 espacios, las ranuras `①Ｓn` suman `--slot-width` (0 por defecto)
-y los marcadores `②`/`③` no suman ancho. Informa `line_overflow`,
-`too_many_lines` (`--max-lines` opcional), `missing_glyphs` e
-`invalid_control`; escribe `<workspace>/overflow_report.json` (o `--out`) y un
-CSV opcional (`--csv`). `--font-size` (24) y `--max-width` (580) son
-provisionales hasta medir el cuadro de diálogo real.
+`translate_check_overflow.py` exige `--font` (TTF/OTF; p. ej. Noto Sans JP en
+`assets/fonts/noto_sans_jp_regular.ttf`) y mide el ancho de cada línea de
+`spanish` con los avances de glifo (`cmap` formatos 4/12, sin kerning ni
+ligaduras): `\n` y `①ｎ` separan líneas, `\t` equivale a 4 espacios, las ranuras
+`①Ｓn` suman `--slot-width` (0 por defecto) y los glifos `②`/`③` se reportan
+como `marker` y tampoco suman ancho por ahora (en runtime son glifos T1
+ordinarios). Informa `line_overflow`, `too_many_lines` (`--max-lines`
+opcional), `missing_glyphs` e `invalid_control`; escribe
+`<workspace>/overflow_report.json` (o `--out`) y un CSV opcional (`--csv`). La
+validación de Fase 1 con Noto Sans JP (`out/noto_phase1_validation.txt`)
+confirma 0 glifos faltantes sobre los 148 241 registros (1 753 codepoints
+japoneses, ASCII completo y español con acentos) y midió los anchos del japonés
+a 24 px (183 724 líneas: mediana 168 px, p90 384, p95 432, p99 480, máx 1080;
+>580 px: 77 líneas, 0,04 %). Con la fuente local sobre el workspace real
+(`out/overflow_report_empty_noto.json`): 148 241 cargados, 0 medidos (sin
+traducciones), 0 incidencias. `--font-size` (24), `--max-width` (580) y
+`--slot-width` (0) son provisionales hasta medir el cuadro real, las ranuras y
+los glifos `②`/`③` en Fase 2/3.
 
 `translate_insert.py` es la «inserción» de ADR-004: **no** escribe CP932 en
 la ISO (imposible para `á é í ó ú ü ñ ¿ ¡`), sino un catálogo JSON UTF-8
 (`es.json`) con segmentos canónicos de render y el mapa de hablantes. Valida
 `segments`/`control_codes` contra `japanese`, ranuras `①Ｓn` (mismo
-multiconjunto), marcadores `②`/`③` (mismo orden), caracteres de control y
-estado; `--check` valida sin escribir el catálogo y `--strict` convierte los
-avisos en fallo. La ISO original nunca se modifica.
+multiconjunto), glifos T1 `②`/`③` segmentados como `marker` (mismo orden y
+número; en runtime son glifos ordinarios), caracteres de control y estado;
+`--check` valida sin escribir el catálogo y `--strict` convierte los avisos en
+fallo. La ISO original nunca se modifica.
 
 **Glosario y memoria de traducción:**
 - `translation/glossary.yml` — términos fijos (nombres, lugares, honoríficos).
 - `translation/tm.json` — memoria de traducción (source → target + contexto).
 
 ### 1.7 Fuente para español
-- Buscar TTF/OTF con: `a-z A-Z á é í ó ú ü ñ ¿ ¡` + kana + símbolos de juego.
-- Candidatas: **Noto Sans JP / CJK JP** (Google, OFL), **M+ FONTS**, **BIZ UDPGothic**.
-- Generar atlas de texturas en runtime o compilar como bitmap TIM2-replacement.
-- Manejo de ancho variable (proporcional) vs. monospace original → medir en píxeles GS.
+- **Noto Sans JP** (OFL 1.1, ADR-005) disponible localmente en
+  `assets/fonts/noto_sans_jp_regular.ttf` (ignorada por Git): TTF estático
+  `wght=400` (5 766 828 B) instanciado desde el TTF variable oficial de Google
+  Fonts; `unitsPerEm=1000`, 17 936 glifos, `cmap` formato 12. Origen y detalle
+  en `assets/fonts/README.md`.
+- Validación de Fase 1 (`out/noto_phase1_validation.txt`): 0 glifos faltantes
+  para los 148 241 registros (1 753 codepoints japoneses, ASCII completo y
+  español con acentos), cobertura PASS; anchos del japonés a 24 px: 183 724
+  líneas, mediana 168 px, p90 384, p95 432, p99 480, máx 1080; >580 px: 77
+  líneas (0,04 %); >480 px: 272 (0,15 %).
+- Las métricas de `translate_check_overflow.py` (`--font-size 24`,
+  `--max-width 580`, `--slot-width 0`) son provisionales hasta medir el cuadro
+  de diálogo real, las ranuras y los glifos `②`/`③` en Fase 2/3.
+- El atlas dinámico en runtime y el fallback bitmap se implementarán en Fase 3;
+  manejo de ancho variable vs. monospace original a medir en píxeles GS.
+- Alternativas evaluadas: **M+ FONTS**, **BIZ UDPGothic**.
+
+### 1.8 Cierre de Fase 1 (2026-12-24)
+
+Criterios de cierre cumplidos y documentados:
+
+1. **Mapa canónico de funciones:** 3 275 funciones (Ghidra 12.2 + EE Reloaded,
+   2 692 + 583 suplementos verificados), 0 solapamientos/duplicados; cruce con
+   Rizin documentado en `docs/formats.md` §2.1.
+2. **Semántica de runtime de controles y diálogo:** tokenizers T1/T2/T3,
+   renderers, parser de literales con ranuras, typewriter, tabla de hablantes y
+   órdenes de diálogo localizados; `②`/`③`/`④` son glifos T1 ordinarios y
+   `②`/`③` no tienen rama especial (`docs/formats.md` §6).
+3. **Formatos `.nkf`/`.nkt`/`.tmf`/`.txt`/`.bin`:** cabeceras, secciones y
+   tamaños validados con evidencia (`NF2\x1A`/`NKT\x1A` de 5 secciones, `.tmf`
+   selectores pequeños, `.txt`/`.bin` tablas de punteros/IDs); el payload
+   interno queda explícitamente sin decodificar y no se inventa parser; la
+   discrepancia con la etiqueta upstream «Dialog / Config» queda documentada
+   (`docs/formats.md` §4 y §8).
+4. **Fuente y métricas:** Noto Sans JP descargada/instanciada localmente
+   (ignorada por Git), cobertura PASS con 0 glifos faltantes y métricas de
+   diálogo documentadas; los valores por defecto de desbordes se marcan como
+   provisionales hasta medir el cuadro real en Fase 2/3
+   (`assets/fonts/README.md`, `docs/formats.md` §8).
+
+Con esto la Fase 1 queda cerrada. `CMakeLists.txt` y `src/` se crearán al
+iniciar la Fase 2.
 
 ---
 
@@ -758,7 +813,7 @@ jobs:
 ## PRÓXIMOS PASOS INMEDIATOS (esta semana)
 
 1. [x] Crear repositorio `nana-pc` con estructura de §0.2 y `.gitignore` (2026-12-19; remote GitHub `ReyXD-cu/NanaPort` ya conectado).
-2. [x] Instalar herramientas en Windows y WSL2 (§0.3) — 2026-12-19: VS Professional 2026 18.2 (MSVC 19.50.35723), CMake 4.1.1, Ninja 1.12.1, Windows SDK 10.0.26100.0, Vulkan SDK 1.4.370.0, Python 3.13.17, 7-Zip 26.06, OpenJDK 21, Node.js 26.13.1; WSL2 con Ubuntu 26.04.1 LTS. Pendientes en WSL: Node, REA, Ghidra, Rizin.
+2. [x] Instalar herramientas en Windows y WSL2 (§0.3) — 2026-12-19: VS Professional 2026 18.2 (MSVC 19.50.35723), CMake 4.1.1, Ninja 1.12.1, Windows SDK 10.0.26100.0, Vulkan SDK 1.4.370.0, Python 3.13.17, 7-Zip 26.06, OpenJDK 21, Node.js 26.13.1; WSL2 con Ubuntu 26.04.1 LTS. Pendientes en WSL: Node, REA, Ghidra, Rizin (resueltos en el punto 3).
 3. [x] Configurar REA + Ghidra + Emotion Engine Reloaded en WSL2 (§0.4) — 2026-12-20: Node 22.24.0, REA 7.2.0, OpenJDK 25.0.5.1, Ghidra 12.2, EE Reloaded v2.1.39, Rizin 0.9.1 + rz-ghidra 0.9.0, venv `/opt/nanaport-venv` (capstone, lief, pyelftools); provider `ghidra` sano y ELF importado como `r5900:LE:32:default`.
 4. [x] Verificar hash de la ISO (§0.5) — confirmado 2026-12-19: `4491920966F6CC5412AB5E58D01E4BA7EABB1FC4E677C7D58254D3FAE8120419`.
 5. [x] Clonar submódulos (§0.6) — 2026-12-19: `PS2Recomp@a25c97a`, `ps2kit@f88f20d`, `PS2-NANA-decomp@cc61eb5`, `ghidra-emotionengine-reloaded@4c787f8`; los 4 públicos, activos y con licencia verificada (ver `third_party/README.md`).
@@ -769,10 +824,14 @@ jobs:
 10. [x] Definir formato JSON de línea de diálogo y escribir `translate_extract.py` esqueleto — esquema 1 e implementación completa: 148 241 registros, 1092 scripts, validación FAT ↔ ALLSC sin discrepancias y `extract_report.json` (0 errores).
 11. [x] Implementar exportación editable del workspace — `tools/translate_export.py` (CSV/PO gettext, filtros por capítulo/rol, salida atómica UTF-8/LF) con 10 tests; `translation/workspace/README.md` reconciliado con el esquema 1.
 12. [x] Implementar extracción de cadenas UI CP932 — `tools/extract_ui_strings.py` (ELF + overlays MWo3, punteros LE32, clústeres, JSON/JSONL/CSV/TSV) con 14 tests; ELF 612 candidatas (578 fuertes exportadas) y 7 overlays 52 candidatas; documentado en `docs/formats.md` §7.
-13. [x] Implementar el compilador/validador del catálogo de traducción (ADR-004) — `tools/translate_insert.py`: esquema 1, controles/ranuras/marcadores, consistencia de hablantes, `--check/--strict/--require-complete`, catálogo UTF-8 `es.json` + `insert_report.json`; 20 tests (159 en total); validado sobre los 148 241 registros reales (2,0 s, 0 errores). La ISO no se modifica.
+13. [x] Implementar el compilador/validador del catálogo de traducción (ADR-004) — `tools/translate_insert.py`: esquema 1, controles/ranuras/glifos `②`/`③`, consistencia de hablantes, `--check/--strict/--require-complete`, catálogo UTF-8 `es.json` + `insert_report.json`; 20 tests (159 en total); validado sobre los 148 241 registros reales (2,0 s, 0 errores). La ISO no se modifica.
 14. [x] Implementar el informe de cobertura de traducción — `tools/translate_coverage.py`: recuentos por capítulo/rol/estado/comando/hablante, conflictos de estado, gates `--require-complete`/`--min-coverage`, informe JSON atómico + CSV por capítulo; 20 tests (179 en total); validado sobre 148 241 registros / 1 092 capítulos / 61 hablantes (2,3 s).
-15. [x] Implementar la detección de desbordes de texto — `tools/translate_check_overflow.py`: métricas horizontales TTF/OTF con biblioteca estándar (`head`, `hhea`, `maxp`, `hmtx`, `cmap` 4/12; sin kerning/ligaduras), líneas por `\n`/`①ｎ`, tabulador = 4 espacios, ranuras/marcadores, glifos faltantes y controles inválidos; informe JSON atómico + CSV opcional; 62 tests (241 en total); validado sobre 148 241 registros reales (0 traducidos) y una muestra local traducida (100 registros, 100 `line_overflow` con Arial 24 px / 580 px; Noto Sans JP aún no está descargada).
+15. [x] Implementar la detección de desbordes de texto — `tools/translate_check_overflow.py`: métricas horizontales TTF/OTF con biblioteca estándar (`head`, `hhea`, `maxp`, `hmtx`, `cmap` 4/12; sin kerning/ligaduras), líneas por `\n`/`①ｎ`, tabulador = 4 espacios, ranuras/glifos `②`/`③`, glifos faltantes y controles inválidos; informe JSON atómico + CSV opcional; 62 tests (241 en total); validado sobre 148 241 registros reales (0 traducidos), una muestra local traducida (100 registros, 100 `line_overflow` con Arial 24 px / 580 px) y Noto Sans JP local (`out/noto_phase1_validation.txt`, cobertura PASS; `out/overflow_report_empty_noto.json`).
 16. [x] Cerrar el mapa canónico de funciones — `tools/compare_functions.py` + `tools/ghidra/` (`ExportNanaFunctions/Symbols/Listing.java`): Ghidra 12.2 + EE Reloaded (2 692 funciones) + 583 suplementos verificados en huecos (595 candidatos: 576 conservados, 3 divididos en 7, 16 rechazados) = 3 275 funciones canónicas con 0 solapamientos/duplicados; validación de rangos/duplicados/overlaps y fusión con `--supplements`; 10 tests nuevos (263 en total); documentado en `docs/formats.md` §2.1 y `tools/README.md`.
+17. [x] Documentar la semántica de runtime de controles y diálogo (criterio 2 de cierre de Fase 1) — tokenizers T1/T2/T3, renderers, parser de literales con ranuras `0x7C8DE0`, typewriter y tabla de hablantes; `②`/`③`/`④` son glifos T1 ordinarios (`②`/`③` presentes en el corpus, `④` ausente); `docs/formats.md` §6 y comentarios de `parse_cg.py`/`translate_extract.py`.
+18. [x] Identificar `.nkf`/`.nkt`/`.tmf`/`.txt`/`.bin` con evidencia y huecos explícitos (criterio 3) — contenedores `NF2\x1A`/`NKT\x1A` de 5 secciones, `.tmf` selectores pequeños y `.txt`/`.bin` tablas de punteros/IDs; payload interno sin decodificar y sin parser inventado; discrepancia con la etiqueta upstream «Dialog / Config» documentada en `docs/formats.md` §4 y §8.
+19. [x] Descargar y validar Noto Sans JP y métricas de diálogo (criterio 4) — TTF estático `wght=400` local ignorado en `assets/fonts/noto_sans_jp_regular.ttf` (5 766 828 B), cobertura PASS (0 glifos faltantes en 148 241 registros; 1 753 codepoints japoneses), anchos del japonés a 24 px documentados; `--font-size 24`/`--max-width 580`/`--slot-width 0` provisionales hasta medir el cuadro real en Fase 2/3 (`assets/fonts/README.md`, `tools/README.md`, `translation/workspace/README.md`).
+20. [x] Cerrar Fase 1 (criterios 1–4) — documentación sincronizada y verificada (263 tests en `pytest tests/tools`; comparación del mapa canónico sin cambios: 3 275 funciones, 0 solapamientos); sin crear `CMakeLists.txt`/`src/` hasta iniciar Fase 2.
 
 ### Decisiones confirmadas 2026-12-19
 
@@ -795,4 +854,4 @@ jobs:
 
 ---
 
-*Documento vivo. Actualizar con cada hito completado y decisión nueva. Última revisión: 2026-12-23.*
+*Documento vivo. Actualizar con cada hito completado y decisión nueva. Última revisión: 2026-12-24.*

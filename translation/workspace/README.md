@@ -67,8 +67,8 @@ Cada argumento de cadena de las órdenes con texto (`MSGN`, `MSG`, `MSGD`,
 | `string_index` | int | índice 0-based del argumento de cadena dentro de la orden |
 | `speaker_ref` | string \| null | etiqueta japonesa del hablante de la misma orden; `null` si no aplica |
 | `japanese` | string | texto original en CP932 decodificado a UTF-8 |
-| `segments` | array | partición de `japanese` en `text`, `line_break`, `slot`, `marker` |
-| `control_codes` | array | tokens de control reconocidos en orden (p. ej. `①ｎ`, `①Ｓ１`, `②`) |
+| `segments` | array | partición de `japanese` en `text`, `line_break`, `slot`, `marker` (los glifos T1 `②`/`③` se segmentan como `marker` por compatibilidad) |
+| `control_codes` | array | códigos reconocidos en orden (p. ej. `①ｎ`, `①Ｓ１`, `②`; los glifos T1 `②`/`③` se incluyen por compatibilidad) |
 | `spanish` | string | traducción al español (inicialmente vacía) |
 | `status` | string | `pending`, `translated`, `reviewed` o `approved` |
 | `translator_notes` | string | notas para el traductor |
@@ -78,7 +78,9 @@ Cada argumento de cadena de las órdenes con texto (`MSGN`, `MSG`, `MSGD`,
   `message` los textos de `MSG`; `option` las opciones de `EVTSELMSGN`; `text`
   queda reservado para órdenes desconocidas con cadenas.
 - **Controles de texto:** `①ｎ` = salto de línea; `①Ｓ1..3` = ranuras de
-  sustitución; `②`/`③` = marcadores de runtime aún sin semántica confirmada.
+  sustitución (10 ranuras RAM de 23 B en runtime); `②`/`③` son glifos T1
+  ordinarios (no controles), segmentados como `marker` por compatibilidad;
+  `④` no aparece en el corpus. Semántica completa en `docs/formats.md` §6.
 - **Codificación:** el original es CP932 (Shift-JIS). CP932 **no puede
   representar** `á é í ó ú ü ñ ¿ ¡`; por eso el español se renderiza por el
   hook UTF-8 del runtime (ADR-004) y no se inserta como texto CP932.
@@ -140,12 +142,15 @@ python tools/translate_coverage.py --workspace translation/workspace \
 `translate_check_overflow.py` lee el mismo workspace (esquema 1) y mide el
 ancho en píxeles de `spanish` con las métricas horizontales de una fuente
 TTF/OTF (`--font` obligatoria; p. ej. `assets/fonts/noto_sans_jp_regular.ttf`,
-que debe descargarse aparte). Escribe el informe de forma atómica en
+TTF estático `wght=400` presente localmente en `assets/fonts/` e ignorado por
+Git; ver `assets/fonts/README.md`). Escribe el informe de forma atómica en
 `overflow_report.json` (o `--out ARCHIVO`); `--csv ARCHIVO` añade una fila por
 registro con incidencias en CSV UTF-8/LF. La entrada nunca se modifica.
 
 - `\n` y `①ｎ` separan líneas; `\t` equivale a 4 espacios; cada ranura
-  `①Ｓn` suma `--slot-width` píxeles (0 por defecto); `②`/`③` no suman ancho.
+  `①Ｓn` suma `--slot-width` píxeles (0 por defecto); los glifos `②`/`③` se
+  reportan como `marker` y tampoco suman ancho por ahora (en runtime son
+  glifos T1 ordinarios; ver `docs/formats.md` §6).
 - Cada carácter usa el avance de su glifo escalado por
   `font_size / unitsPerEm`, sin kerning ni ligaduras. Si falta el glifo se
   usa `.notdef` y se informa `missing_glyphs`.
@@ -155,7 +160,14 @@ registro con incidencias en CSV UTF-8/LF. La entrada nunca se modifica.
 - Los registros con `spanish.strip()` vacío se omiten. `--font-size` (24),
   `--max-width` (580), `--max-lines` (opcional) y `--slot-width` (0) son
   configurables; los valores por defecto son provisionales hasta medir el
-  cuadro de diálogo real en Fase 2/3.
+  cuadro de diálogo real (también el ancho de ranuras y glifos `②`/`③`) en
+  Fase 2/3.
+- Validación de Fase 1 con Noto Sans JP
+  (`out/noto_phase1_validation.txt`): 148 241 registros, 1 753 codepoints
+  japoneses, 0 glifos faltantes; anchos del japonés a 24 px: mediana 168 px,
+  p90 384, p95 432, p99 480, máx 1080; >580 px: 77 líneas (0,04 %). Con la
+  fuente local sobre el workspace real (`out/overflow_report_empty_noto.json`):
+  148 241 cargados, 0 medidos (sin traducciones), 0 incidencias.
 - Códigos: `0` sin incidencias, `1` con incidencias (informe y CSV escritos),
   `2` error fatal de entrada/fuente/argumentos (sin informe).
 
@@ -224,13 +236,14 @@ catálogo externo. Salida por defecto: `es.json` + `insert_report.json`.
 - Solo se incluyen registros con `spanish` no vacío; el runtime hace fallback
   al texto japonés para el resto.
 - `segments` es la forma canónica de render: `①ｎ` y `\n` se normalizan a
-  `line_break` con `"\n"`; `①Ｓn` queda como `slot` y `②`/`③` como `marker`.
-  `spanish` conserva el texto original del traductor.
+  `line_break` con `"\n"`; `①Ｓn` queda como `slot` y los glifos T1 `②`/`③`
+  como `marker` (en runtime se dibujan como glifos ordinarios). `spanish`
+  conserva el texto original del traductor.
 - `speakers` traduce las etiquetas `role=speaker` (misma etiqueta → misma
   traducción; etiquetas distintas pueden compartir nombre en español).
 - Validación bloqueante: `segments`/`control_codes` deben coincidir con
   `japanese`; mismas ranuras `①Ｓn` (multiconjunto, se permite reordenar);
-  mismos marcadores `②`/`③` y en el mismo orden; sin CR/NUL/controles C0
+  mismos glifos `②`/`③` (`marker`) y en el mismo orden; sin CR/NUL/controles C0
   (salvo LF) ni surrogates; `status` distinto de `pending` exige texto.
 - Avisos: `pending` con texto, NFC no normalizado, caracteres japoneses
   residuales, `①` literal y hablantes referenciados sin traducir.

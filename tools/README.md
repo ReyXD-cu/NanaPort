@@ -38,9 +38,13 @@ necesitan la ISO.
 
 ### Previstos (aún no implementados)
 
-| Script | Propósito |
-|---|---|
-| `parse_nkf_nkt.py` | Decodificar el contenido interno de `.nkf`/`.nkt` (menús, UI). |
+No hay parser previsto de `.nkf`/`.nkt`/`.tmf`/`.txt`/`.bin`: los contenedores
+y tablas están validados, pero su payload interno (aparentemente
+gráficos/paletas y punteros/IDs) sigue sin decodificar; el antiguo
+`parse_nkf_nkt.py` no se implementa hasta entender el payload (ver
+`docs/formats.md` §4 y §8). `tools/fetch_fonts.py` (descarga opcional de
+fuentes) tampoco está implementado; la fuente local está documentada en
+`assets/fonts/README.md`.
 
 ## Uso típico (Fase 1)
 
@@ -163,8 +167,9 @@ consumirá el runtime (`es.json` por defecto, ignorado por Git):
 
 - `segments` y `control_codes` deben coincidir con `japanese` (round-trip).
 - Las ranuras `①Ｓn` de la traducción deben ser las mismas que las del
-  original (se permite reordenarlas); los marcadores `②`/`③` conservan orden
-  y número.
+  original (se permite reordenarlas); los glifos T1 `②`/`③` se segmentan como
+  `marker` y conservan orden y número (en runtime son glifos ordinarios, no
+  controles; ver `docs/formats.md` §6).
 - Se rechazan CR, NUL, controles C0 (salvo LF) y surrogates solitarios.
 - Un `status` distinto de `pending` exige texto; `pending` con texto, NFC no
   normalizado, caracteres japoneses residuales, `①` literal y hablantes sin
@@ -202,10 +207,10 @@ añade el desglose por capítulo. `--require-complete` y `--min-coverage N`
 (0–100) son gates: si fallan, el informe se escribe igualmente y el código de
 salida es `1`.
 
-### Resultado real de `translate_check_overflow.py` (2026-12-22)
+### Resultado real de `translate_check_overflow.py` (2026-12-22/24)
 
 Ejecutado sobre `out/workspace_extract/dialogues.json` (148 241 registros,
-todos `pending` con `spanish` vacío) usando `C:\Windows\Fonts\arial.ttf`
+todos `pending` con `spanish` vacío) con `C:\Windows\Fonts\arial.ttf`
 (fuente de sistema, no versionada) y `--out out/overflow_report_empty_real.json`:
 
 | Métrica | Valor |
@@ -214,11 +219,20 @@ todos `pending` con `spanish` vacío) usando `C:\Windows\Fonts\arial.ttf`
 | Incidencias | 0 |
 | Tiempo | ~1,9 s |
 
-`--font` es obligatorio: Noto Sans JP aún no está descargada en
-`assets/fonts/` (ver `assets/fonts/README.md`), así que la validación con la
-fuente definitiva queda pendiente. Sobre una muestra local derivada del
-workspace real (`out/overflow_sample/dialogues.jsonl`, 400 registros, 100 con
-`spanish` traducido a textos largos o de dos líneas) con Arial a 24 px,
+`--font` es obligatorio. Noto Sans JP está presente localmente en
+`assets/fonts/noto_sans_jp_regular.ttf` (ignorado por Git; TTF estático
+`wght=400` de 5 766 828 B; origen y validación en `assets/fonts/README.md`).
+La validación de cobertura de Fase 1 (`out/noto_phase1_validation.txt`)
+confirma 0 glifos faltantes sobre los 148 241 registros (1 753 codepoints
+japoneses, ASCII completo y español con acentos) y midió los anchos del
+japonés a 24 px: 183 724 líneas, mediana 168 px, p90 384, p95 432, p99 480,
+máx 1080; >580 px: 77 líneas (0,04 %); >480 px: 272 (0,15 %). Con Noto Sans JP
+sobre el workspace real (`out/overflow_report_empty_noto.json`): 148 241
+cargados, 0 medidos (sin traducciones), 0 incidencias.
+
+Sobre una muestra local derivada del workspace real
+(`out/overflow_sample/dialogues.jsonl`, 400 registros, 100 con `spanish`
+traducido a textos largos o de dos líneas) con Arial a 24 px,
 `--max-width 580 --max-lines 2 --csv out/overflow_sample/issues.csv`: 100
 medidos, 100 con `line_overflow`, ancho máximo 3402,42 px, código de salida
 `1` y CSV con cabecera + 100 filas.
@@ -228,17 +242,19 @@ horizontales de una fuente TTF/OTF (`head`, `hhea`, `maxp`, `hmtx`, `cmap`
 formatos 4 y 12; sin kerning, ligaduras ni variaciones; las colecciones
 `.ttc` no están soportadas). Cada línea se separa con `\n` o `①ｎ`; `\t`
 equivale a 4 espacios; cada ranura `①Ｓn` suma `--slot-width` píxeles (0 por
-defecto) y los marcadores `②`/`③` no suman ancho. Un carácter sin glifo se
-mide con `.notdef` y se informa en `missing_glyphs`; los controles C0 (salvo
-`\n`/`\t`), DEL, C1 y surrogates se informan como `invalid_control`; los
-registros con `spanish.strip()` vacío se omiten. Escribe
+defecto) y los glifos `②`/`③` se reportan como `marker` y tampoco suman ancho
+por ahora (en runtime son glifos T1 ordinarios; ver `docs/formats.md` §6). Un
+carácter sin glifo se mide con `.notdef` y se informa en `missing_glyphs`; los
+controles C0 (salvo `\n`/`\t`), DEL, C1 y surrogates se informan como
+`invalid_control`; los registros con `spanish.strip()` vacío se omiten. Escribe
 `overflow_report.json` (o `--out ARCHIVO`) de forma atómica en UTF-8 sin
 BOM/LF y, con `--csv ARCHIVO`, una fila por registro con incidencias.
 `--font-size` (24), `--max-width` (580), `--max-lines` (opcional) y
 `--slot-width` (0) son configurables; los valores por defecto son
-provisionales hasta medir el cuadro de diálogo real en Fase 2/3. Códigos:
-`0` sin incidencias, `1` con incidencias (informe y CSV escritos), `2` error
-fatal de entrada/fuente/argumentos (sin informe).
+provisionales hasta medir el cuadro de diálogo real, las ranuras y los glifos
+`②`/`③` en Fase 2/3. Códigos: `0` sin incidencias, `1` con incidencias
+(informe y CSV escritos), `2` error fatal de entrada/fuente/argumentos (sin
+informe).
 
 ## Códigos de salida
 

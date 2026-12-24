@@ -39,12 +39,12 @@ horizontales, `cmap` formatos 4 y 12). `test_translate_extract.py` monta una
 ISO sintética completa (ELF con FAT embebida + `STORY/ALLSC.NKP` con scripts
 `.cg`) para probar la extracción de extremo a extremo, incluidos los errores
 fatales y no fatales. `test_translate_insert.py` cubre la compilación del
-catálogo UTF-8 (ADR-004): segmentos canónicos, ranuras/marcadores, estados,
+catálogo UTF-8 (ADR-004): segmentos canónicos, ranuras/glifos ②/③, estados,
 hablantes, escritura atómica y CLI. `test_translate_coverage.py` cubre
 recuentos por capítulo/rol/estado/hablante, conflictos, gates, CSV e informe
 atómico. `test_translate_check_overflow.py` cubre el lector de métricas
 TTF/OTF (incluidas fuentes malformadas), separación de líneas, límite exacto
-de ancho, desbordes, máximo de líneas, glifos faltantes, ranuras/marcadores,
+de ancho, desbordes, máximo de líneas, glifos faltantes, ranuras/glifos ②/③,
 controles inválidos, informe/CSV atómicos, colisiones de rutas y CLI.
 `test_compare_functions.py` cubre el cruce Rizin/Ghidra, el informe JSON, los
 gates `--fail-on-diff`, la carga de suplementos JSON/CSV y la validación del

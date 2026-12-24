@@ -1,6 +1,6 @@
 # Formatos verificados de Nana (PS2)
 
-Evidencia obtenida el 2026-12-19/21 sobre la copia local de `Nana.iso`
+Evidencia obtenida el 2026-12-19/24 sobre la copia local de `Nana.iso`
 (SHA-256 `4491920966F6CC5412AB5E58D01E4BA7EABB1FC4E677C7D58254D3FAE8120419`).
 Solo se documentan estructuras, tamaños y recuentos; **ningún asset del juego
 se versiona**. Los enteros son little-endian salvo indicación expresa (`BE`).
@@ -170,14 +170,28 @@ Verificado sobre los 1092 paquetes externos, 0 errores:
 
 ### Tipos de hoja reconocidos
 
+Evidencia de sondeo sobre 18 NKP extraídos (hojas `.nkf`, `.nkt`, `.tmf`,
+`.txt`, `.vag`, `.bat`) y sobre `STORY/ALLSC.NKP` (`.bin`/`.txt`); los
+recuentos completos de hojas están en el catálogo de §4.
+
 | Tipo | Evidencia | Estado |
 |---|---|---|
 | `.cg` | Texto CP932 con CRLF y padding NUL final (ver §6) | Decodificado y parseado |
-| `NKT\x1A` (`.nkt`) | `+04 u32 total == span`; tabla de 5 pares `(offset, size)` en `+10..+38`; primera sección en `0x40`; la última termina en `total` | Contenedor validado; contenido interno sin decodificar |
-| `NF2\x1A` (`.nkf`) | 16 bytes iniciales (`+04..+0F` a cero); 5 pares `(offset, size)` en `+10..+38`; `+3C` a cero; la última sección termina en el tamaño del blob | Contenedor validado; contenido interno sin decodificar |
+| `NKT\x1A` (`.nkt`) | 5 301/5 301 hojas válidas: `+04 u32 total == span`; 5 pares `(offset, size)` en `+10..+38`; primera sección en `0x40`; la última termina en `total`. Secciones 0/1/2 fijas de 16/256/80 B; sección 3 de 1 024 B (4 653) o 64 B (648); sección 4 de tamaño potencia de 2 (256 B ×1 142, 16 KiB ×1 086, 1 KiB ×704, 4 KiB ×555, 512 B ×448, 2 KiB ×369, 128 KiB ×339, 8 KiB ×237, ...); valores de píxel 0..255; 650 de las 4 653 con sección 3 de `0x400` tienen canal alfa `4n+3=0x80` en las 256 entradas; 107 carreras de kana ≥3 (todas falsos positivos) | Contenedor validado; payload sin decodificar |
+| `NF2\x1A` (`.nkf`) | 926/926 hojas válidas: `+04..+0F` a cero; 5 pares `(offset, size)` en `+10..+38`; `+3C` a cero; primera sección en `0x40`; la última termina en el tamaño del blob. La sección final contiene un nombre ASCII en 915/926 (p. ej. `clo_005a0001`), bytes de `float 1.0` en 926/926 y 0 carreras de kana ≥3 | Contenedor validado; payload sin decodificar |
 | `VAGp` (`.vag`) | Cabecera estándar PS2 de `0x30` bytes; `u32 BE` en `+0C` = tamaño de datos; `0x30 + data_size == span` (54/54 en `RWA_SE1.NKP`) | Cabecera validada; audio ADPCM pendiente de decodificador |
-| `.tmf` | 16 bytes: `02 01 00 00` + 12 ceros (interior) o `01 02 00 00` + 12 ceros (título) | Sin decodificar |
-| `.txt` / `.bin` | En `WORK`/`EPI` anidados son blobs binarios pequeños (16–32 bytes), no texto plano; algunos `.bat` sí son texto | Metadatos sin decodificar |
+| `.tmf` | 132 hojas, spans de 16 B (27) o 32 B (105), solo valores de byte `{0,1,2}`; longitudes no nulas `{1:3, 2:17, 3:1, 8:1, 9:2, 10:2, 11:1, 23:42, 24:21, 25:42}`; muestras `02 00…`, `02 01…`, `01 02…`; sin texto | Selector/blob pequeño sin decodificar |
+| `.txt` / `.bin` | 195 `.txt` en 18 NKP: spans `{16:24, 32:162, 48:7, 80:1, 224:1}`, 0/195 con carreras ASCII ≥4; tablas de punteros/índices de 16 B con centinelas `ff ff ff ff` (p. ej. `CHMAKE.NKP:p01_pointers.txt` = `90 85 08 00 00 00 00 00 ff ff ff ff 00 00 00 00`). En `ALLSC`: 2 184 `.bin` y 2 184 `.txt`, spans idénticos `{16:1523, 32:359, 48:123, 64:15, 80:41, 96:91, 112:16, 128:6, 160:3, 176:2, 224:3, 240:2}`, 0/4 368 con carreras ASCII ≥4; nombres `objtbl.bin`/`setbl.bin` y `obj_pointers.txt`/`se_pointers.txt`, primeros bytes `ff ff ff ff 00…`; algunos `.bat` sí son texto | Tablas de punteros/IDs/metadatos sin decodificar |
+
+Los payloads internos de `.nkf`, `.nkt`, `.tmf` y de las tablas `.txt`/`.bin`
+no están decodificados. La evidencia local (cabeceras, secciones de tamaño
+fijo o potencia de 2, nombre ASCII y `float 1.0` en `.nkf`, ausencia de kana o
+texto legible) apunta a contenedores gráficos/paletas y tablas de
+punteros/IDs, no a diálogo ni configuración.
+`third_party/PS2-NANA-decomp/docs/asset-formats.md` los etiqueta como «NKF /
+NKT — Dialog / Config» citando `yesno1.nkf` y `konami.nkt`; esa etiqueta no se
+sostiene con los binarios locales y prevalece este documento. No se implementa
+un parser (`parse_nkf_nkt.py`) hasta entender el payload; ver §8.
 
 ## 5. Relación de formatos de audio/vídeo en disco
 
@@ -215,20 +229,50 @@ Formas verificadas de las órdenes con cadenas:
 - `TELSELMSGN ( 0 ) <id> "<texto>"`
 - `EVTSELMSGN ( 3 ) ( 1 ) <id> "<personaje>" "<opción1>" "<opción2>" ...`
 
-### Controles de texto observados
+### Controles de texto: semántica de runtime
 
-| Secuencia | Significado observado | Recuento en los 1092 scripts |
+| Secuencia | Significado verificado en runtime | Recuento en los 1092 scripts |
 |---|---|---:|
-| `①ｎ` (U+2460 + U+FF4E) | Salto de línea del mensaje | 35 483 |
-| `①Ｓ１`..`①Ｓ３` (U+2460 + U+FF33 + dígito fullwidth) | Marcador de sustitución/ranura | 137 (65/60/12) |
-| `②` (U+2461) | Marcador suelto; semántica de runtime sin confirmar | 1 090 |
-| `③` (U+2462) | Marcador suelto; semántica de runtime sin confirmar | 378 |
-| `①` aislado | Sin secuencia conocida; se conserva como texto literal | 1 |
+| `①ｎ` (U+2460 + U+FF4E) | Salto de línea: T1 `FUN_00150300` → `[0x52,1]`; T2/T3 `FUN_0014F3A0` → `[0x10,1]` | 35 483 |
+| `①Ｓ１`..`①Ｓ３` (U+2460 + U+FF33 + dígito fullwidth) | Ranura de sustitución: el parser de literales `FUN_00160CA0` reconoce la constante `①Ｓ` (`0x34E940`) + dígito fullwidth (`0x34E470`, índices 0–9) y copia el contenido actual de una de las 10 ranuras RAM de 23 B (`0x17`) en `0x7C8DE0 + índice*0x17`; `SETSTR` (`FUN_00160F10`) rellena esas ranuras | 137 (65/60/12) |
+| `②` (U+2461) | Glifo T1 ordinario (`87 41`, entrada 215): se dibuja por el camino genérico de glifos, **sin** rama especial en `FUN_0014F970`, `FUN_0014FEA0` ni `FUN_0014F010` | 1 090 |
+| `③` (U+2462) | Glifo T1 ordinario (`87 42`, entrada 216), mismo tratamiento genérico | 378 |
+| `④` (U+2463) | Glifo T1 ordinario (`87 43`, entrada 235), mismo tratamiento; no aparece en el corpus | 0 |
+| `①` aislado (`①正`) | Token `①` desconocido en T1: el tokenizer consume un par de 2 bytes sin inicializar (quirk del original); en el corpus queda como texto literal | 1 |
 
-`parse_cg.py` divide cada cadena en segmentos `text`, `line_break`, `slot` y
-`marker`. Cualquier `①` que no vaya seguido de `ｎ` o de `Ｓ<1-3>` permanece
-como texto literal. La semántica exacta de `②`, `③` y de las ranuras `Ｓx`
-requiere localizar las funciones de render en el ELF (fases posteriores).
+Los renderers confirman que los códigos `<0x40` son glifos y el resto son
+controles internos: `FUN_0014F970` despacha glifos `<0x40`, salto `0x52`
+(`y += 5A384C*5A3830`, `x = 5A3850`), conmutación de paleta `0x51` vía
+`FUN_00132270(..., 0x42, (&DAT_0030ccb0)[toggle])`, colores `0x40..0x4F`
+(`5A385C..5F`, nibble `* 0x11`), `0x50` no-op y `0x60` como callback
+`(*pcGpffff85d4)()` (inicializado a NULL en `FUN_00150650` y sin escritor
+encontrado → no-op por defecto). `FUN_0014FEA0` repite el despacho con
+`5A3858`/`5A3854` absolutos, escalas `5A3834`/`5A3830` y espaciados
+`85CC/85C8/85D8/85DC/85E0`, restaurando la paleta; `FUN_0014F010` mapea
+glifos con página 2 (`%0x12*7`, `/0x12`) u otras páginas (`%9*0xE`, `/9`) y
+trata `0x10` como salto de línea (dibuja con `FUN_0013c6a0`). Ninguno tiene
+una rama para `②`, `③` ni `④`.
+
+El tokenizer T1 (`FUN_00150300`) usa la tabla de 1 830 entradas de 2 bytes en
+`0x30B6B0..0x30C4FC` y documenta secuencias que no aparecen en el corpus:
+`①ｒ` → `[0x51,1]`, `①ｃXYZ` → `[0x40|d1,...]`, `①ａXY` → `[0x50,...]`,
+`①ｓn` → `[0x60,n]` (consume solo 4 bytes; quirk del original) y `①ｚ` → no
+emite. El tokenizer T2/T3 (`FUN_0014F3A0`) reinicia el toggle `5A3840`,
+mapea T2 (`5A3864`/`0x30C500`, 810 entradas) o T3 (`5A3860`/`0x30CB60`, 159)
+según el toggle, convierte `①ｎ` en `[0x10,1]` y `①ｚ` en conmutación de
+toggle con retracción de 2 bytes. El parser de literales `FUN_00160CA0`
+conmuta el marcador `①ｚ` (`0x34E938`) alrededor de los tramos mapeados por
+las tablas ASCII/kana `0x1CD120`/`0x1CD0A0`.
+
+`parse_cg.py` sigue dividiendo cada cadena en segmentos `text`, `line_break`,
+`slot` y `marker` (`②`/`③`) por compatibilidad y estadísticas; `marker` no
+implica un control de runtime. Cualquier `①` que no vaya seguido de `ｎ` o de
+`Ｓ<1-3>` permanece como texto literal. El pipeline de diálogo está localizado:
+`FUN_00162210` (dispatcher `MSGD`, estados 0–3 y modos 0–4), tokenización
+`FUN_001523D0`/`FUN_00152400`, typewriter `FUN_00152370..` (incrementa los
+caracteres visibles cada 3 llamadas, tope 1000, dibuja con `FUN_0014F970` y
+marca listo cuando `(token_bytes>>1)+6 <= visible`) y tabla de hablantes
+`0x1CD460` (entradas de 13 B) o `V_PCH_%04d` para argumentos `>= 0xC350`.
 
 ### Validación completa de los 1092 scripts
 
@@ -348,14 +392,18 @@ instrucciones `lui`/`addiu` del código:
 
 ## 8. Pendientes de ingeniería inversa
 
-- Contenido interno de `.nkf` (`NF2\x1A`), `.nkt` (`NKT\x1A`), `.tmf` y blobs
-  de metadatos `.txt`/`.bin` (cabeceras y secciones parecen gráficos/paletas;
-  confirmar decodificación).
-- Semántica de runtime de `②`, `③`, `④`, `①ｚ`, `①Ｓx` y de las órdenes de
-  diálogo (`MSGN`, `MSGD`, `EVTSELMSGN`, etc.) en las funciones de render del
-  ELF; localizar qué rutinas consumen las tablas de cadenas UI del §7.
+- Payload interno de `.nkf` (`NF2\x1A`), `.nkt` (`NKT\x1A`), `.tmf` y tablas
+  `.txt`/`.bin`: las cabeceras, secciones y tamaños están validados (§4), pero
+  el contenido (aparentemente gráficos/paletas y tablas de punteros/IDs) sigue
+  sin decodificar; no se implementa parser hasta entenderlo.
+- Localizar qué rutinas del ELF/overlays consumen cada tabla de cadenas UI del
+  §7 (los clústeres están inventariados, no sus consumidores).
+- Medición en el juego real (Fase 2/3) del cuadro de diálogo: tamaño de fuente,
+  ancho máximo, ancho de las ranuras `①Ｓn` y de los glifos `②`/`③`, para
+  sustituir los valores provisionales de `translate_check_overflow.py`
+  (`--font-size 24`, `--max-width 580`, `--slot-width 0`).
 - Decodificador ADPCM para `.RWS`/VAG y reproductor PSS/MPEG-2.
 - Identificación del hueco de overlay `memsz 0x00F00100` sin correspondencia
   en `OVL/`.
-- El mapa de funciones del ELF ya está confirmado y fusionado en el mapa
-  canónico (§2.1); no quedan entradas Rizin/Ghidra sin reconciliar.
+- El mapa canónico de funciones del ELF está cerrado (§2.1); la semántica de
+  los controles de texto y del diálogo está documentada (§6).

@@ -15,8 +15,9 @@ Medición (provisional hasta medir el cuadro real en Fase 2/3):
     - ``\\n`` y el control ``①ｎ`` separan líneas; ``\\t`` equivale a 4
       espacios.
     - Las ranuras ``①Ｓ1..3`` suman ``--slot-width`` píxeles (por defecto 0,
-      porque su ancho real en runtime aún no se conoce); los marcadores
-      ``②``/``③`` no suman ancho.
+      porque su ancho real en runtime aún no se conoce); los glifos ``②``/``③``
+      se reportan como ``marker`` y tampoco suman ancho por ahora (en runtime
+      son glifos T1 ordinarios; su ancho real se medirá en Fase 2/3).
     - Los caracteres sin glifo en ``cmap`` se miden con el avance de
       ``.notdef`` y se informan como ``missing_glyphs``.
     - Incidencias: ``line_overflow`` (ancho de línea > ``--max-width``),

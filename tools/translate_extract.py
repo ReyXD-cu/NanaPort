@@ -26,9 +26,11 @@ Esquema 1 de cada registro (``dialogues.json`` / ``dialogues.jsonl``):
   (reserva para órdenes desconocidas con cadenas).
 - ``speaker_ref``: etiqueta japonesa del hablante de la misma orden para los
   registros que no son ``speaker``; ``null`` si no aplica.
-- ``segments``: partición de ``japanese`` en texto y controles reconocidos
+- ``segments``: partición de ``japanese`` en texto y códigos reconocidos
   (``text``, ``line_break``, ``slot``, ``marker``); ``control_codes`` lista
-  los tokens de control en orden (p. ej. ``①ｎ``, ``①Ｓ１``, ``②``).
+  los códigos en orden (``①ｎ``, ``①Ｓ１``, ``①ｚ`` y los glifos ``②``/``③``
+  segmentados como ``marker`` por compatibilidad; en runtime ``②``/``③`` son
+  glifos T1 ordinarios, ver ``docs/formats.md`` §6).
 
 Siempre escribe ``extract_report.json`` en el directorio de salida.
 

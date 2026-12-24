@@ -11,12 +11,15 @@ Formato verificado sobre los 1092 scripts de STORY/ALLSC.NKP (2026-12-19):
       y átomos sueltos (números, registros G0/R0, etiquetas @..., etc.).
     - Padding de bytes NUL al final hasta el span del paquete (alineación).
 
-Controles de texto observados en todas las cadenas del juego:
+Controles de texto presentes en las cadenas del juego:
     ①ｎ        salto de línea dentro del mensaje (U+2460 + U+FF4E)
-    ①Ｓ１..３  marcadores de sustitución/ranura (U+2460 + U+FF33 + dígito fullwidth)
-    ② / ③     marcadores sueltos (semántica de runtime aún sin confirmar)
+    ①Ｓ１..３  ranuras de sustitución (U+2460 + U+FF33 + dígito fullwidth)
+    ② / ③     glifos T1 ordinarios (U+2461/U+2462), no controles de runtime;
+               el parser los expone como segmentos ``marker`` por compatibilidad
 Un ① no seguido de ｎ o Ｓ<dígito> se conserva como texto literal
-(p. ej. el caso aislado "①正解").
+(p. ej. el caso aislado "①正解"). El tokenizer T1 del ELF también reconoce
+①ｒ, ①ｃ, ①ａ, ①ｓ, ①ｚ y ①Ｓn, pero el corpus solo contiene ①ｎ y ①Ｓ１..３
+(ver docs/formats.md §6).
 
 Ejemplos:
     python tools/parse_cg.py out/cg_samples/evt_H_1_00.cg --show
@@ -34,7 +37,7 @@ from typing import Any
 
 CG_ENCODING = "cp932"
 CTRL_OPEN = "\u2460"
-CTRL_MARKERS = "\u2461\u2462"
+CTRL_MARKERS = "\u2461\u2462"  # ②/③: glifos T1 ordinarios; se segmentan como "marker" por compatibilidad
 FULLWIDTH_N = "\uff4e"
 FULLWIDTH_S = "\uff33"
 FULLWIDTH_DIGITS = "１２３４５６７８９"
@@ -51,7 +54,7 @@ class CgParseError(ValueError):
 
 @dataclass
 class CgSegment:
-    kind: str  # "text" | "line_break" | "slot" | "marker"
+    kind: str  # "text" | "line_break" | "slot" | "marker" (②/③ son glifos T1)
     text: str
 
 

@@ -45,14 +45,15 @@ Catálogo (JSON, UTF-8 sin BOM, finales LF):
 
 Los ``segments`` de la traducción son la forma canónica de render: los saltos
 ``①ｎ`` y los ``\\n`` se normalizan a ``{"kind": "line_break", "text": "\\n"}``;
-las ranuras ``①Ｓ1..3`` y los marcadores ``②``/``③`` se conservan. El campo
+las ranuras ``①Ｓ1..3`` se conservan como ``slot`` y los glifos T1 ``②``/``③``
+como ``marker`` (el runtime los dibuja como glifos ordinarios). El campo
 ``spanish`` mantiene el texto original del traductor.
 
 Validación (falla sin escribir el catálogo):
     - ``segments``/``control_codes`` del registro coinciden con ``japanese``.
     - Las ranuras ``①Ｓn`` de la traducción son las mismas que las del original
       (multiconjunto: se permite reordenarlas).
-    - Los marcadores ``②``/``③`` conservan el mismo orden y número.
+    - Los glifos ``②``/``③`` (``marker``) conservan el mismo orden y número.
     - No hay CR, NUL, controles C0 (salvo LF) ni surrogates solitarios.
     - Un ``status`` distinto de ``pending`` exige texto en ``spanish``.
     - Avisos: ``pending`` con texto, caracteres japoneses residuales, NFC no
@@ -239,7 +240,7 @@ def _check_record(
     ]
     if japanese_markers != spanish_markers:
         errors.append(
-            f"{label}: marcadores ②/③ distintos "
+            f"{label}: glifos ②/③ (marker) distintos "
             f"(original: {japanese_markers or 'ninguno'}; "
             f"traducción: {spanish_markers or 'ninguno'})")
 

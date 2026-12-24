@@ -221,12 +221,12 @@ def test_slots_allow_reordering_but_require_same_multiset():
 def test_markers_require_same_order_and_count():
     _, report = build_catalog(_single("A②③B", "A③②B"))
     assert report["ok"] is False
-    assert any("marcadores ②/③ distintos" in error
+    assert any("glifos ②/③ (marker) distintos" in error
                for error in report["errors"])
 
     _, report = build_catalog(_single("A②③B", "A②B"))
     assert report["ok"] is False
-    assert any("marcadores ②/③ distintos" in error
+    assert any("glifos ②/③ (marker) distintos" in error
                for error in report["errors"])
 
     _, report = build_catalog(_single("A②③B", "A②③B④"))
